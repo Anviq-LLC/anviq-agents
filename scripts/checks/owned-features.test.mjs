@@ -27,6 +27,11 @@ const FEATURES = {
     "packages/db/src/linked-bots.ts": ["linkBotIntoSpace", "resolveGroupBotIds"],
     "packages/db/src/linked-bot-lifecycle.ts": ["unlinkBotsInOrganization"],
   },
+  "demo scenarios": {
+    "apps/api/src/cli/demo-scenario.ts": ["loadScenario"],
+    "apps/api/src/cli/seed-demo-scenario.ts": ["loadScenario"],
+    "infra/preview/start.sh": ["DEMO_SCENARIO"],
+  },
 };
 
 for (const [feature, files] of Object.entries(FEATURES)) {

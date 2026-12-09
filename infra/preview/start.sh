@@ -72,7 +72,9 @@ export DATA_DIR="$DATA/app"
 export WEB_ORIGIN="$SCHEME://$HOST" BETTER_AUTH_URL="$SCHEME://$HOST" ANVIQ_HOST="$HOST"
 export API_HOST=127.0.0.1 API_PORT=3100 API_URL=http://127.0.0.1:3100
 export API_PROXY_TARGET=http://127.0.0.1:3100 WEB_PORT="$PORT"
-export TRUSTED_PROXIES=127.0.0.1 CLIENT_IP_HEADER=fly-client-ip
+# Fly's proxy by default; behind another reverse proxy, name its address and the header it sets.
+export TRUSTED_PROXIES=${PREVIEW_TRUSTED_PROXIES:-127.0.0.1}
+export CLIENT_IP_HEADER=${PREVIEW_CLIENT_IP_HEADER:-fly-client-ip}
 export WAKEUP_DRIVER=graphile AGENT_RUNTIME=scripted SANDBOX_PROVIDER=fake
 export CLOUD_AGENT_PROVIDER=emulator PAYMENT_WALLET_PROVIDER=emulator
 export ANVIQ_LIVE_MODEL_CATALOG=off CONTENT_ENCRYPTION=on
@@ -151,6 +153,15 @@ for _ in $(seq 1 120); do
 done
 # Exit rather than serve a page whose API never came up; the host restarts the machine.
 [[ -n $ready ]] || { log "The API did not become ready"; exit 1; }
+# An optional demo scenario (infra/preview/scenarios) fills the account once per image.
+SCENARIO_MARKER="$PGDATA/.demo-scenario"
+if [[ -n ${DEMO_SCENARIO:-} && $(cat "$SCENARIO_MARKER" 2> /dev/null || true) != "$IMAGE_ID:$DEMO_SCENARIO" ]]; then
+  log "Loading demo scenario $DEMO_SCENARIO"
+  OWNER_EMAIL=$OWNER_EMAIL OWNER_PASSWORD=$OWNER_PASSWORD DEMO_SCENARIO=$DEMO_SCENARIO \
+    gosu node bash -c 'cd "$1/apps/api" && node dist/cli/seed-demo-scenario.js' _ "$ROOT" \
+    || { log "The demo scenario did not load"; exit 1; }
+  printf '%s\n' "$IMAGE_ID:$DEMO_SCENARIO" > "$SCENARIO_MARKER"
+fi
 kill "$waiting"
 wait "$waiting" 2> /dev/null || true
 (

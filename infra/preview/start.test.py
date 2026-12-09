@@ -40,9 +40,13 @@ elif name == "node" and any("bootstrap-owner" in a for a in args):
     with (data / "calls").open("a") as f: f.write("bootstrap\n")
     if (data / "fail-bootstrap").exists(): sys.exit(1)
     (data / "postgres/demo-account").touch()
+elif name == "node" and any("seed-demo-scenario" in a for a in args):
+    with (data / "calls").open("a") as f: f.write("scenario\n")
+    if (data / "fail-scenario").exists(): sys.exit(1)
 elif name == "node":
     if "preview" in args:
         (data / "origins").write_text(f"{os.environ['WEB_ORIGIN']} {os.environ['BETTER_AUTH_URL']}")
+        (data / "proxy").write_text(f"{os.environ['CLIENT_IP_HEADER']} {os.environ['TRUSTED_PROXIES']}")
         (data / "serving").touch()
     time.sleep(60)
 '''
@@ -170,6 +174,31 @@ class PreviewBoot(unittest.TestCase):
         self.boot()
         self.assertTrue((self.data / "postgres/demo-account").exists())
         self.assertEqual(self.calls(), ["migrate", "bootstrap", "bootstrap", "migrate", "bootstrap"])
+
+    def test_scenario_loads_once_per_image_and_only_when_asked(self):
+        self.boot()
+        self.assertEqual(self.calls(), ["migrate", "bootstrap"])
+        self.boot(DEMO_SCENARIO="german-smb")
+        self.assertEqual(self.calls(), ["migrate", "bootstrap", "scenario"])
+        self.boot(DEMO_SCENARIO="german-smb")
+        self.assertEqual(len(self.calls()), 3)
+        self.image.write_text("second-image\n")
+        self.boot(DEMO_SCENARIO="german-smb")
+        self.assertEqual(self.calls()[-3:], ["migrate", "bootstrap", "scenario"])
+
+    def test_failed_scenario_is_retried(self):
+        (self.data / "fail-scenario").touch()
+        self.boot(succeeds=False, DEMO_SCENARIO="german-smb")
+        self.assertFalse((self.data / "postgres/.demo-scenario").exists())
+        (self.data / "fail-scenario").unlink()
+        self.boot(DEMO_SCENARIO="german-smb")
+        self.assertEqual(self.calls(), ["migrate", "bootstrap", "scenario", "scenario"])
+
+    def test_proxy_settings_default_to_fly_and_can_be_overridden(self):
+        self.boot()
+        self.assertEqual((self.data / "proxy").read_text(), "fly-client-ip 127.0.0.1")
+        self.boot(PREVIEW_CLIENT_IP_HEADER="x-forwarded-for", PREVIEW_TRUSTED_PROXIES="172.18.0.1")
+        self.assertEqual((self.data / "proxy").read_text(), "x-forwarded-for 172.18.0.1")
 
     def origins(self):
         return (self.data / "origins").read_text().split()
