@@ -18,6 +18,22 @@ is billed only while running. See [Fly pricing](https://fly.io/docs/about/pricin
 The weekly exploratory QA run starts the same image on its runner with `PREVIEW_HOST=localhost:8080`
 and `PREVIEW_SCHEME=http`; see [agent verification](../../docs/agent-verification.md#weekly-exploratory-qa).
 
+## Demo scenarios
+
+A preview can start with a ready-made workspace for a sales demo. Set `DEMO_SCENARIO` to a file
+name in `scenarios/` without `.json`, and the machine loads it once per image after the API is
+ready: bots, a group, routines, files, memory notes and conversations, all invented. Without it a
+preview starts empty.
+
+To run one off Fly, set `PREVIEW_HOST` to its public hostname. Behind your own reverse proxy also
+set `PREVIEW_TRUSTED_PROXIES` to the proxy's address and `PREVIEW_CLIENT_IP_HEADER` to the header
+it sets, for example `x-forwarded-for`. The defaults are Fly's.
+
+Model replies are scripted, so a bot answers anything outside the seeded conversations with
+canned text, and the routines are created switched off. A scenario is one JSON file;
+`apps/api/src/cli/demo-scenario.test.ts` checks that every name in it resolves and that it holds
+only example domains.
+
 ## How it stays safe for forks
 
 - `preview-build.yml` runs the pull request's code to build the image, with a read-only token and
