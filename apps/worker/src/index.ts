@@ -294,7 +294,9 @@ async function main() {
     // Live per-account Codex catalog; never refreshes or writes credentials.
     codexCatalog: new CodexCatalogCache(),
     sandbox,
-    memory: new MarkdownMemoryStore(prisma),
+    memory: new MarkdownMemoryStore(prisma, (spaceId) => {
+      void events.publishSpaceChange?.(spaceId, "memory");
+    }),
     memoryProviders,
     home,
     artifacts,

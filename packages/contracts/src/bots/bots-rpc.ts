@@ -12,6 +12,13 @@ import {
   AgentImportSetupStateSchema,
 } from "../integrations/agent-import-setup.js";
 import { VaultImportInput, VaultImportResult } from "../integrations/vault-import.js";
+import {
+  MemoryCreateInput,
+  MemoryImportInput,
+  MemoryImportResultSchema,
+  MemoryRenameInput,
+  MemoryRevisionEntrySchema,
+} from "../memory/memory-api.js";
 import { MemoryProviderDescriptorSchema } from "../models/provider-settings.js";
 import { botId } from "../rpc/inputs.js";
 import { settingsScopeInput } from "../settings-scope.js";
@@ -133,6 +140,11 @@ export const botsRpc = {
       )
       .output(MemoryDocumentSchema),
     remove: oc.input(z.object({ documentId: Id })).output(z.object({ ok: z.literal(true) })),
+    /** The saved versions of one document, newest first. */
+    history: oc.input(z.object({ documentId: Id })).output(z.array(MemoryRevisionEntrySchema)),
+    create: oc.input(MemoryCreateInput).output(MemoryDocumentSchema),
+    rename: oc.input(MemoryRenameInput).output(MemoryDocumentSchema),
+    importNotes: oc.input(MemoryImportInput).output(MemoryImportResultSchema),
     exportMarkdown: oc.input(z.object({ botId: Id.optional() })).output(z.string()),
     providerConfig: oc.output(SpaceMemoryConfigSchema.nullable()),
     /** The providers a Space can connect, with the settings form each one asks for. */

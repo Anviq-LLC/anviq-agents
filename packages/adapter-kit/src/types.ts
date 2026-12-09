@@ -447,6 +447,8 @@ export interface MemoryCommitRequest {
   expectedRevision?: number;
   sourceRunId?: string;
   sourceThreadId?: string;
+  /** The person who saved it by hand, as opposed to a run. */
+  authorUserId?: string;
 }
 
 export interface MemoryRemoveRequest {

@@ -19,6 +19,8 @@ vi.mock("../native/native", () => ({
   native: {},
   useThemedStyles: (create: () => unknown) => create(),
 }));
+vi.mock("../api/roster-signals", () => ({ useSpaceChanges: () => undefined }));
+vi.mock("../memory/pick-notes", () => ({ pickNoteFiles: vi.fn() }));
 vi.mock("../api/api", () => ({
   currentApiBase: () => "https://app.example.test",
   selectedSpaceId: () => "space-fixture",
@@ -28,6 +30,7 @@ vi.mock("../api/api", () => ({
 vi.mock("../api/session", () => ({ currentSessionGeneration: () => 1 }));
 vi.mock("expo-router", () => ({
   useRouter: () => ({ push: mocks.push }),
+  useLocalSearchParams: () => ({}),
   useFocusEffect: (effect: () => (() => void) | undefined) => useEffect(effect, [effect]),
 }));
 vi.mock("react-native-safe-area-context", () => ({
@@ -68,6 +71,21 @@ vi.mock("react-native", () => {
       <button type="button" aria-label="Refresh" onClick={onRefresh} />
     ),
     Text: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
+    TextInput: ({
+      value,
+      onChangeText,
+      accessibilityLabel,
+    }: {
+      value: string;
+      onChangeText: (text: string) => void;
+      accessibilityLabel?: string;
+    }) => (
+      <input
+        aria-label={accessibilityLabel}
+        value={value}
+        onChange={(event) => onChangeText(event.target.value)}
+      />
+    ),
     ActivityIndicator: () => <span role="status" />,
     StyleSheet: { create: (styles: unknown) => styles },
   };

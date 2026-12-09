@@ -1,5 +1,5 @@
 import type { AgentSkill, AgentSkillCatalogEntry, MemoryDocument } from "@anviq/contracts";
-import { isDeletableMemoryDocument, isEmptyBotMemory } from "@anviq/contracts";
+import { buildMemoryGraph, isEmptyBotMemory } from "@anviq/contracts";
 import { fetchFresh, writeSaved } from "@anviq/core/query";
 import { Badge, Button, SectionHeading, Skeleton, Textarea } from "@anviq/ui-web";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@anviq/ui-web/components/ui/tooltip";
@@ -7,7 +7,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { ORPCError } from "@orpc/client";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   AvailabilityControl,
   AvailabilityLabel,
@@ -17,6 +17,9 @@ import {
 import { downloadArtifactBytes } from "../../lib/pages/artifact-open";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { useSpaceRpc } from "../../lib/query/space-rpc";
+import { MemoryNotePanel } from "../memory/MemoryNotePanel";
+import type { ImportSummary } from "../memory/MemoryToolbar";
+import { MemoryToolbar } from "../memory/MemoryToolbar";
 
 const NO_DOCS: MemoryDocument[] = [];
 const NO_SKILLS: AgentSkillCatalogEntry[] = [];
@@ -62,11 +65,18 @@ export function SpaceMemorySection() {
   );
 }
 
-type MemoryChange = { kind: "save" | "remove" | "download"; doc: MemoryDocument };
-
 function isConflict(error: unknown): boolean {
   return error instanceof ORPCError && error.code === "CONFLICT";
 }
+
+type MemoryChange =
+  | { kind: "save"; doc: MemoryDocument; revision?: number }
+  | { kind: "remove"; doc: MemoryDocument }
+  | { kind: "download"; doc: MemoryDocument }
+  | { kind: "create"; path: string }
+  | { kind: "rename"; doc: MemoryDocument; path: string };
+
+const MemoryGraph = lazy(() => import("../memory/MemoryGraph"));
 
 function MemoryDocumentList({
   input,
@@ -105,60 +115,110 @@ function MemoryDocumentList({
   if (memoryVisible && !memoryShown) setMemoryShown(true);
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [baseline, setBaseline] = useState("");
   const [loadedRevision, setLoadedRevision] = useState<number | undefined>();
-  const [conflicted, setConflicted] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState<string | null>(null);
+  const [graphOpen, setGraphOpen] = useState(false);
+  const [imported, setImported] = useState<ImportSummary | null>(null);
   const change = useSave({
-    save: async ({ kind, doc }: MemoryChange, rpc) => {
-      if (kind === "download") {
-        const latest = (await fetchFresh(queryClient, list)).find((entry) => entry.id === doc.id);
+    save: async (action: MemoryChange, rpc) => {
+      if (action.kind === "download") {
+        const latest = (await fetchFresh(queryClient, list)).find(
+          (entry) => entry.id === action.doc.id,
+        );
         if (!latest) throw new Error("Document unavailable");
         downloadArtifactBytes(
           latest.path.split("/").at(-1) ?? latest.path,
           "text/markdown",
           new TextEncoder().encode(latest.content),
         );
-        return;
+        return undefined;
       }
-      if (kind === "remove") {
-        await rpc.memory.remove({ documentId: doc.id });
-        await setDocs((current) => current.filter((entry) => entry.id !== doc.id));
-        return;
+      if (action.kind === "remove") {
+        await rpc.memory.remove({ documentId: action.doc.id });
+        await setDocs((current) => current.filter((entry) => entry.id !== action.doc.id));
+        return undefined;
+      }
+      if (action.kind === "create") {
+        const created = await rpc.memory.create({ ...input, path: action.path, content: "" });
+        await setDocs((current) => [...current, created]);
+        return created;
+      }
+      if (action.kind === "rename") {
+        const renamed = await rpc.memory.rename({ documentId: action.doc.id, path: action.path });
+        await setDocs((current) =>
+          current.map((entry) => (entry.id === renamed.id ? renamed : entry)),
+        );
+        return renamed;
       }
       const updated = await rpc.memory.update({
-        documentId: doc.id,
+        documentId: action.doc.id,
         content: draft,
-        expectedRevision: loadedRevision,
+        expectedRevision: action.revision ?? loadedRevision,
       });
       await setDocs((current) =>
         current.map((entry) => (entry.id === updated.id ? updated : entry)),
       );
+      return updated;
     },
     stale: ({ kind }) =>
       kind === "download"
         ? []
         : [list.queryKey, ...(budgetOptions ? [budgetOptions.queryKey] : [])],
-    onSaved: (_saved, { kind }) => {
-      if (kind !== "download") closeDoc();
+    onSaved: (saved, action) => {
+      if (action.kind === "create" && saved) {
+        setCreating(null);
+        openDoc(saved);
+      } else if (action.kind === "rename" && saved) {
+        setBaseline(saved.content === baseline ? saved.content : baseline);
+      } else if (action.kind !== "download") closeDoc();
     },
-    onFailed: async (failure, { kind }) => {
-      if (kind !== "save" || !isConflict(failure)) return;
-      setConflicted(true);
+    onFailed: async (failure, action) => {
+      if (action.kind !== "save" || !isConflict(failure)) return;
       try {
         await fetchFresh(queryClient, list);
       } catch {
-        // Keep the draft and conflict state even if refreshing fails.
+        // Keep the draft even if refreshing fails.
       }
     },
   });
+  const importStale = [list.queryKey, ...(budgetOptions ? [budgetOptions.queryKey] : [])];
   const busy = change.pending;
+
+  const openNow = docs.find((doc) => doc.id === openId);
+  const behind = openNow && openNow.revision !== loadedRevision ? openNow : undefined;
+  const editedHere = draft !== baseline;
+  // Someone else saved the note I have open: take it as is while I have changed nothing.
+  useEffect(() => {
+    if (!behind || draft !== baseline) return;
+    setLoadedRevision(behind.revision);
+    setBaseline(behind.content);
+    setDraft(behind.content);
+  }, [behind, draft, baseline]);
+  const newer = behind && editedHere ? behind : undefined;
+
+  const graph = useMemo(() => buildMemoryGraph(docs), [docs]);
+  const needle = query.trim().toLowerCase();
+  const matching = needle
+    ? docs.filter(
+        (doc) =>
+          doc.path.toLowerCase().includes(needle) || doc.content.toLowerCase().includes(needle),
+      )
+    : docs;
+
   const actionError =
-    change.error && !(change.input?.kind === "save" && isConflict(change.error))
+    change.error && !(change.input?.kind === "save" && isConflict(change.error) && newer)
       ? change.input?.kind === "remove"
         ? t`Could not remove`
         : change.input?.kind === "save"
           ? t`Could not save`
-          : t`Could not load`
+          : change.input?.kind === "create"
+            ? t`Could not create the note`
+            : change.input?.kind === "rename"
+              ? t`Could not rename`
+              : t`Could not load`
       : null;
   const error = actionError ?? (listQuery.isError ? t`Could not load` : null);
 
@@ -169,17 +229,21 @@ function MemoryDocumentList({
 
   function openDoc(doc: MemoryDocument) {
     setLoadedRevision(doc.revision);
-    setConflicted(false);
     setOpenId(doc.id);
     setDraft(doc.content);
+    setBaseline(doc.content);
     change.reset();
     setConfirmingDelete(false);
   }
 
   function closeDoc() {
     setOpenId(null);
-    setConflicted(false);
     setConfirmingDelete(false);
+  }
+
+  function openNote(id: string) {
+    const doc = docs.find((entry) => entry.id === id);
+    if (doc) openDoc(doc);
   }
 
   function remove(doc: MemoryDocument) {
@@ -188,6 +252,7 @@ function MemoryDocumentList({
   }
 
   if (compact && !memoryVisible && !error) return null;
+  const shown = compact && !showAll && !needle ? matching.slice(0, 5) : matching;
   return (
     <section className={compact ? "mt-6" : undefined}>
       {compact ? (
@@ -196,15 +261,62 @@ function MemoryDocumentList({
         </SectionHeading>
       ) : null}
       <div data-testid={testId} className={compact ? "rounded-xl bg-muted/50 p-4" : undefined}>
+        <MemoryToolbar
+          query={query}
+          onQuery={setQuery}
+          graphOpen={graphOpen}
+          onToggleGraph={() => setGraphOpen((open) => !open)}
+          onNew={() => setCreating("")}
+          target={input}
+          stale={importStale}
+          onImported={setImported}
+        />
+        {creating !== null ? (
+          <form
+            className="mb-2 flex gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const name = creating.trim();
+              if (name)
+                change.run({ kind: "create", path: /\.md$/i.test(name) ? name : `${name}.md` });
+            }}
+          >
+            <input
+              aria-label={t`Note name`}
+              // biome-ignore lint/a11y/noAutofocus: the field was just opened by the person
+              autoFocus
+              value={creating}
+              onChange={(event) => setCreating(event.target.value)}
+              placeholder={t`Folder/Name`}
+              className="min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2 py-1 text-body"
+              dir="auto"
+            />
+            <Button size="sm" type="submit" variant="secondary" disabled={busy || !creating.trim()}>
+              <Trans>Create</Trans>
+            </Button>
+            <Button size="sm" type="button" variant="ghost" onClick={() => setCreating(null)}>
+              <Trans>Cancel</Trans>
+            </Button>
+          </form>
+        ) : null}
+        {imported ? (
+          <p role="status" className="pb-2 text-body-sm text-muted-foreground">
+            {t`Notes imported: ${imported.created}`}
+            {imported.existed ? ` ${t`Already there: ${imported.existed}`}` : ""}
+            {imported.left ? ` ${t`Not notes: ${imported.left}`}` : ""}
+          </p>
+        ) : null}
         {error ? <div className="pb-2 text-body-sm text-destructive">{error}</div> : null}
         {kb > 0 ? (
           <p className="pb-2 text-body-sm text-muted-foreground" data-testid="memory-budget-note">
             {t`About ${kb} KB of memory no longer reaches the bot.`}
           </p>
         ) : null}
-        {conflicted ? (
-          <div className="pb-2 text-body-sm text-destructive">
-            <Trans>Document changed. Reopen to edit the latest version.</Trans>
+        {graphOpen ? (
+          <div className="pb-2">
+            <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+              <MemoryGraph docs={docs} selectedId={openId} onOpen={openNote} />
+            </Suspense>
           </div>
         ) : null}
         {loading ? <Skeleton className="h-10 w-full" /> : null}
@@ -214,7 +326,7 @@ function MemoryDocumentList({
           </div>
         ) : null}
         <div>
-          {(compact && !showAll ? docs.slice(0, 5) : docs).map((doc) => (
+          {shown.map((doc) => (
             <div key={doc.id} className="border-b border-border last:border-0">
               <div className="flex items-center gap-2">
                 <Button
@@ -245,55 +357,44 @@ function MemoryDocumentList({
                   </TooltipContent>
                 </Tooltip>
               </div>
-              {openId === doc.id ? (
-                <div className="pb-2">
-                  <Textarea
-                    aria-label={doc.path}
-                    disabled={busy}
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                    rows={Math.min(16, Math.max(4, draft.split("\n").length + 1))}
-                    className={fieldClass}
-                    dir="auto"
-                  />
-                  <div className="mt-2 flex gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      type="button"
-                      disabled={busy || conflicted || draft === doc.content}
-                      onClick={() => change.run({ kind: "save", doc })}
-                    >
-                      <Trans>Save</Trans>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      disabled={busy}
-                      onClick={closeDoc}
-                      size="sm"
-                    >
-                      <Trans>Cancel</Trans>
-                    </Button>
-                    {isDeletableMemoryDocument(doc.path) ? (
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => remove(doc)}
-                        size="sm"
-                        className="ml-auto text-destructive"
-                      >
-                        {confirmingDelete ? <Trans>Confirm delete</Trans> : <Trans>Delete</Trans>}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
+              {openId === doc.id && openNow ? (
+                <MemoryNotePanel
+                  doc={{ ...openNow, content: baseline }}
+                  docs={docs}
+                  draft={draft}
+                  onDraft={setDraft}
+                  busy={busy}
+                  newer={newer}
+                  backlinks={(graph.backlinks.get(doc.id) ?? []).flatMap((id) =>
+                    docs.filter((entry) => entry.id === id),
+                  )}
+                  confirmingDelete={confirmingDelete}
+                  onSave={() => change.run({ kind: "save", doc: openNow })}
+                  onClose={closeDoc}
+                  onDelete={() => remove(openNow)}
+                  onOpenNote={openNote}
+                  onRename={(path) =>
+                    change.run({
+                      kind: "rename",
+                      doc: openNow,
+                      path: /\.md$/i.test(path.trim()) ? path.trim() : `${path.trim()}.md`,
+                    })
+                  }
+                  onUseNewer={() => {
+                    if (!behind) return;
+                    setLoadedRevision(behind.revision);
+                    setBaseline(behind.content);
+                    setDraft(behind.content);
+                  }}
+                  onSaveMine={() =>
+                    behind && change.run({ kind: "save", doc: openNow, revision: behind.revision })
+                  }
+                />
               ) : null}
             </div>
           ))}
         </div>
-        {compact && docs.length > 5 && !showAll ? (
+        {compact && matching.length > 5 && !showAll && !needle ? (
           <Button
             variant="ghost"
             size="sm"

@@ -15,6 +15,10 @@ const memoryApi = vi.hoisted(() => ({
   list: vi.fn(async () => []),
   remove: vi.fn(),
   update: vi.fn(),
+  history: vi.fn(async () => []),
+  create: vi.fn(),
+  rename: vi.fn(),
+  importNotes: vi.fn(),
   budget: vi.fn(async () => ({
     limitBytes: 32768,
     usedBytes: 0,
@@ -44,6 +48,29 @@ vi.mock("@lingui/react/macro", () => {
   const t = (parts: TemplateStringsArray, ...values: unknown[]) => String.raw(parts, ...values);
   return { useLingui: () => ({ t }), Trans: ({ children }: { children: ReactNode }) => children };
 });
+vi.mock("@anviq/chat-ui/web", () => ({
+  // Draws each page link as a button, as the real renderer does with its open callback.
+  ChatMarkdown: ({
+    children,
+    onOpenPage,
+  }: {
+    children: string;
+    onOpenPage?: (id: string) => void;
+  }) => (
+    <div data-testid="markdown">
+      {children.split(/(\[[^\]]*\]\(page:[^)]*\))/).map((part) => {
+        const link = /^\[([^\]]*)\]\(page:([^)]*)\)$/.exec(part);
+        return link ? (
+          <button key={part} type="button" onClick={() => onOpenPage?.(link[2] as string)}>
+            {link[1]}
+          </button>
+        ) : (
+          part
+        );
+      })}
+    </div>
+  ),
+}));
 vi.mock("@anviq/ui-web", () => {
   const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
@@ -55,6 +82,27 @@ vi.mock("@anviq/ui-web", () => {
       ...props
     }: ComponentProps<"h3"> & { variant?: string }) => <h3 {...props} />,
     Textarea: (props: ComponentProps<"textarea">) => <textarea {...props} />,
+    ListSearchInput: ({
+      query,
+      setQuery,
+      label,
+    }: {
+      query: string;
+      setQuery: (query: string) => void;
+      label: string;
+    }) => <input aria-label={label} value={query} onChange={(e) => setQuery(e.target.value)} />,
+    DropdownMenu: Container,
+    DropdownMenuContent: Container,
+    DropdownMenuItem: ({ children, onClick }: { children?: ReactNode; onClick?: () => void }) => (
+      <button type="button" onClick={onClick}>
+        {children}
+      </button>
+    ),
+    DropdownMenuTrigger: ({
+      render: _render,
+      children,
+      ...props
+    }: ComponentProps<"button"> & { render?: unknown }) => <button {...props}>{children}</button>,
     Skeleton: Container,
     Tabs: Container,
     TabsList: Container,
@@ -356,6 +404,7 @@ it("keeps the last cleared memory document available to reopen in the session", 
   try {
     await show(root, <KnowledgeSection botId="fixture" />);
     await act(async () => button("MEMORY.md").click());
+    await act(async () => button("Edit").click());
     await act(async () => {
       const field = host.querySelector("textarea")!;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "");
@@ -513,6 +562,7 @@ async function openMemory() {
     [...host.querySelectorAll("button")].find((node) => node.textContent === text)!;
   await show(root, <KnowledgeSection botId="fixture" />);
   await act(async () => button("notes/plan.md").click());
+  await act(async () => button("Edit").click());
   await act(async () => {
     const field = host.querySelector("textarea")!;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
@@ -583,18 +633,281 @@ it("says when a memory document was not saved or removed, and offers the editor 
   }
 });
 
-it("says a document changed elsewhere instead of failing the save, and reads the latest", async () => {
+function setValue(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto =
+    field instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+const note = (id: string, path: string, content: string, revision = 1) => ({
+  id,
+  scope: "bot" as const,
+  botId: "fixture",
+  path,
+  content,
+  revision,
+  updatedAt: "",
+});
+
+async function mountMemory(docs: object[]) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  memoryApi.list.mockReset().mockResolvedValue(docs as never);
+  for (const call of [
+    memoryApi.update,
+    memoryApi.remove,
+    memoryApi.create,
+    memoryApi.rename,
+    memoryApi.importNotes,
+  ])
+    call.mockReset();
+  memoryApi.history.mockReset().mockResolvedValue([]);
+  const host = document.createElement("div");
+  // A form only submits while it is part of the document.
+  document.body.append(host);
+  const root = createRoot(host);
+  await show(root, <KnowledgeSection botId="fixture" />);
+  return {
+    host,
+    button: (text: string) =>
+      [...host.querySelectorAll("button")].find(
+        (node) => node.textContent === text,
+      ) as HTMLButtonElement,
+    byLabel: (label: string) => host.querySelector(`[aria-label="${label}"]`) as HTMLElement,
+    async cleanup() {
+      await act(async () => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+it("keeps an edit beside the newer text when the note changed elsewhere, and saves it on request", async () => {
   const memory = await openMemory();
   try {
-    memoryApi.update.mockRejectedValue(new ORPCError("CONFLICT", { message: "Changed" }));
+    memoryApi.update.mockRejectedValueOnce(new ORPCError("CONFLICT", { message: "Changed" }));
     memoryApi.list.mockResolvedValue([{ ...memory.doc, content: "Theirs", revision: 2 }] as never);
     await act(async () => memory.button("Save").click());
     await settle();
-    expect(memory.host.textContent).toContain("Document changed. Reopen to edit");
+    expect(memory.host.textContent).toContain("This note changed while you were editing.");
     expect(memory.host.textContent).not.toContain("Could not save");
-    expect(memoryApi.list).toHaveBeenCalledTimes(2);
     expect(memory.host.querySelector("textarea")?.value).toBe("Edited");
     expect(memory.button("Save").disabled).toBe(true);
+    memoryApi.update.mockResolvedValue({ ...memory.doc, content: "Edited", revision: 3 });
+    await act(async () => memory.button("Save mine").click());
+    await settle();
+    expect(memoryApi.update).toHaveBeenLastCalledWith({
+      documentId: "memory",
+      content: "Edited",
+      expectedRevision: 2,
+    });
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("takes the newer text instead of the edit when asked", async () => {
+  const memory = await openMemory();
+  try {
+    memoryApi.update.mockRejectedValueOnce(new ORPCError("CONFLICT", { message: "Changed" }));
+    memoryApi.list.mockResolvedValue([{ ...memory.doc, content: "Theirs", revision: 2 }] as never);
+    await act(async () => memory.button("Save").click());
+    await settle();
+    await act(async () => memory.button("Use latest").click());
+    expect(memory.host.querySelector("textarea")?.value).toBe("Theirs");
+    expect(memory.host.textContent).not.toContain("This note changed");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("shows a save made elsewhere in an open note that has no edits", async () => {
+  const doc = note("memory", "notes/plan.md", "Saved");
+  const memory = await mountMemory([doc]);
+  try {
+    await act(async () => memory.button("notes/plan.md").click());
+    await act(async () => memory.button("Edit").click());
+    memoryApi.list.mockResolvedValue([{ ...doc, content: "Newer", revision: 2 }] as never);
+    await act(async () => {
+      await queryClient.invalidateQueries();
+    });
+    await settle();
+    expect(memory.host.querySelector("textarea")?.value).toBe("Newer");
+    expect(memory.host.textContent).not.toContain("This note changed");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("follows a [[link]] to its note and lists what links back", async () => {
+  const memory = await mountMemory([
+    note("a", "notes/a.md", "See [[B]]"),
+    note("b", "notes/b.md", "Beta body"),
+  ]);
+  try {
+    await act(async () => memory.button("notes/a.md").click());
+    const link = memory.host.querySelector<HTMLButtonElement>('[data-testid="markdown"] button')!;
+    expect(link.textContent).toBe("B");
+    await act(async () => link.click());
+    expect(memory.host.textContent).toContain("Beta body");
+    expect(memory.host.textContent).toContain("Linked from");
+    expect(memory.button("a")).toBeTruthy();
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("narrows the list to notes that match the search", async () => {
+  const memory = await mountMemory([
+    note("a", "notes/a.md", "Alpha"),
+    note("b", "notes/b.md", "Beta"),
+  ]);
+  try {
+    await act(async () => setValue(memory.byLabel("Search notes") as HTMLInputElement, "beta"));
+    expect(memory.host.textContent).toContain("notes/b.md");
+    expect(memory.host.textContent).not.toContain("notes/a.md");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("shows who saved each version and restores an earlier one into the editor", async () => {
+  const memory = await mountMemory([note("memory", "notes/plan.md", "two", 2)]);
+  try {
+    memoryApi.history.mockResolvedValue([
+      {
+        revision: 2,
+        content: "two",
+        createdAt: "2026-01-02T00:00:00.000Z",
+        author: { kind: "bot", name: "Scout" },
+      },
+      {
+        revision: 1,
+        content: "one",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        author: { kind: "you" },
+      },
+    ] as never);
+    await act(async () => memory.button("notes/plan.md").click());
+    await act(async () => memory.button("History").click());
+    await settle();
+    expect(memory.host.textContent).toContain("Scout");
+    expect(memory.host.textContent).toContain("You");
+    const first = [...memory.host.querySelectorAll("button")].find((node) =>
+      node.textContent?.includes("Scout"),
+    )!;
+    await act(async () => first.click());
+    expect(memory.host.querySelector("pre")?.textContent).toContain("+ two");
+    const older = [...memory.host.querySelectorAll("button")].find((node) =>
+      node.textContent?.includes("You"),
+    )!;
+    await act(async () => older.click());
+    await act(async () => memory.button("Restore this version").click());
+    expect(memory.host.querySelector("textarea")?.value).toBe("one");
+    expect(memoryApi.update).not.toHaveBeenCalled();
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("creates a note from a name and opens it for writing", async () => {
+  const existing = note("memory", "notes/plan.md", "Saved");
+  const memory = await mountMemory([existing]);
+  try {
+    const created = note("fresh", "People/Ana.md", "");
+    memoryApi.create.mockResolvedValue(created as never);
+    memoryApi.list.mockResolvedValue([existing, created] as never);
+    await act(async () => memory.byLabel("New note").click());
+    await act(async () => setValue(memory.byLabel("Note name") as HTMLInputElement, "People/Ana"));
+    await act(async () => memory.button("Create").click());
+    await settle();
+    expect(memoryApi.create).toHaveBeenCalledWith({
+      scope: "bot",
+      botId: "fixture",
+      path: "People/Ana.md",
+      content: "",
+    });
+    expect(memory.byLabel("People/Ana.md")?.tagName).toBe("TEXTAREA");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("renames a note, keeping the .md ending", async () => {
+  const existing = note("memory", "notes/plan.md", "Saved");
+  const memory = await mountMemory([existing]);
+  try {
+    const renamed = { ...existing, path: "notes/renamed.md" };
+    memoryApi.rename.mockResolvedValue(renamed as never);
+    memoryApi.list.mockResolvedValue([renamed] as never);
+    await act(async () => memory.button("notes/plan.md").click());
+    await act(async () => memory.button("Rename").click());
+    expect((memory.byLabel("Note name") as HTMLInputElement).value).toBe("notes/plan");
+    await act(async () =>
+      setValue(memory.byLabel("Note name") as HTMLInputElement, "notes/renamed"),
+    );
+    await act(async () =>
+      memory.host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click(),
+    );
+    await settle();
+    expect(memoryApi.rename).toHaveBeenCalledWith({
+      documentId: "memory",
+      path: "notes/renamed.md",
+    });
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("imports picked markdown files and says what it did", async () => {
+  const memory = await mountMemory([note("memory", "notes/plan.md", "Saved")]);
+  try {
+    memoryApi.importNotes.mockResolvedValue({
+      created: 1,
+      skipped: [{ path: "x.md", reason: "exists" }],
+    } as never);
+    const input = memory.host.querySelector<HTMLInputElement>(
+      '[data-testid="memory-import-files"]',
+    )!;
+    Object.defineProperty(input, "files", {
+      value: [new File(["Hello"], "a.md"), new File(["x"], "pic.png")],
+    });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    await settle();
+    expect(memoryApi.importNotes).toHaveBeenCalledWith({
+      scope: "bot",
+      botId: "fixture",
+      notes: [{ path: "a.md", content: "Hello" }],
+    });
+    expect(memory.host.textContent).toContain("Notes imported: 1");
+    expect(memory.host.textContent).toContain("Already there: 1");
+    expect(memory.host.textContent).toContain("Not notes: 1");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("draws the notes as a graph and opens one from it", async () => {
+  const memory = await mountMemory([
+    note("a", "notes/a.md", "See [[B]]"),
+    note("b", "notes/b.md", "Beta body"),
+  ]);
+  try {
+    await act(async () => memory.byLabel("Graph").click());
+    // The graph is loaded on demand, so its chunk arrives a moment after the click.
+    await vi.waitFor(() =>
+      expect(memory.host.querySelector('[data-testid="memory-graph"]')).not.toBeNull(),
+    );
+    const nodes = memory.host.querySelectorAll('[data-testid="memory-graph"] [role="button"]');
+    expect(nodes).toHaveLength(2);
+    await act(async () =>
+      (memory.byLabel("b") as unknown as SVGElement).dispatchEvent(
+        new MouseEvent("click", { bubbles: true }),
+      ),
+    );
+    expect(memory.host.textContent).toContain("Beta body");
   } finally {
     await memory.cleanup();
   }

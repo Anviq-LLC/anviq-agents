@@ -19,6 +19,27 @@ import {
   updateMemoryProviderDefaultScope,
 } from "../integrations/memory-provider-config.js";
 import type { RouterContext } from "./context.js";
+import { createNote, importNotes, noteHistory, renameNote } from "./memory-notes.js";
+
+function mapDocument(doc: {
+  id: string;
+  scope: string;
+  botId: string | null;
+  path: string;
+  content: string;
+  revision: number;
+  updatedAt: Date;
+}) {
+  return {
+    id: doc.id,
+    scope: doc.scope as "bot" | "user",
+    botId: doc.botId,
+    path: doc.path,
+    content: doc.content,
+    revision: doc.revision,
+    updatedAt: doc.updatedAt.toISOString(),
+  };
+}
 
 export function memoryRoutes(ctx: RouterContext) {
   const { deps, repos, taughtSkills, agentSkills, authed } = ctx;
@@ -71,6 +92,7 @@ export function memoryRoutes(ctx: RouterContext) {
               path: doc.path,
               content: input.content,
               expectedRevision: input.expectedRevision,
+              authorUserId: context.actor.userId,
             },
             {
               operationId: "mem",
@@ -126,6 +148,24 @@ export function memoryRoutes(ctx: RouterContext) {
         );
         return { ok: true as const };
       }),
+      history: authed.memory.history.handler(async ({ context, input }) =>
+        noteHistory(deps, context.actor, input.documentId),
+      ),
+      create: authed.memory.create.handler(async ({ context, input }) => {
+        const { saved } = await createNote(deps, context.actor, input, (botId) =>
+          repos.getBot(context.actor, botId),
+        );
+        const doc = await deps.prisma.memoryDocument.findUniqueOrThrow({ where: { id: saved.id } });
+        return mapDocument(doc);
+      }),
+      rename: authed.memory.rename.handler(async ({ context, input }) => {
+        const renamed = await renameNote(deps, context.actor, input.documentId, input.path);
+        void deps.events?.publishSpaceChange?.(context.actor.spaceId, "memory");
+        return mapDocument(renamed);
+      }),
+      importNotes: authed.memory.importNotes.handler(async ({ context, input }) =>
+        importNotes(deps, context.actor, input, (botId) => repos.getBot(context.actor, botId)),
+      ),
       exportMarkdown: authed.memory.exportMarkdown.handler(async ({ context, input }) => {
         const docs = await deps.prisma.memoryDocument.findMany({
           where: {

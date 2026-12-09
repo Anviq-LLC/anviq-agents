@@ -139,5 +139,6 @@ export const SpaceChangeKind = z.enum([
   "meetings",
   "artifacts",
   "meetingCalendar",
+  "memory",
 ]);
 export type SpaceChangeKind = z.infer<typeof SpaceChangeKind>;

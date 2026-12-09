@@ -20,6 +20,7 @@ describeWithDatabase("team space isolation", () => {
   let anaBotId: string;
   let anaGroupId: string;
   let anaArtifactId: string;
+  let anaNoteId: string;
 
   beforeAll(async () => {
     const created = await createTeamHarness("team-isolation", ["cy", "ana", "ben"]);
@@ -56,10 +57,68 @@ describeWithDatabase("team space isolation", () => {
       contentBase64: Buffer.from(needle).toString("base64"),
     });
     anaArtifactId = artifact.id;
+    const note = await harness.ok<{ id: string }>(ana, "memory/create", {
+      scope: "bot",
+      botId: anaBotId,
+      path: "People/Ana.md",
+      content: needle,
+    });
+    anaNoteId = note.id;
   }, 120_000);
 
   afterAll(async () => {
     await harness?.stop();
+  });
+
+  it("keeps a note, its history, rename and import to its owner", async () => {
+    const history = await harness.ok<Array<{ revision: number; author: { kind: string } }>>(
+      ana,
+      "memory/history",
+      { documentId: anaNoteId },
+    );
+    expect(history).toHaveLength(1);
+    expect(history[0]?.author.kind).toBe("you");
+    await harness.ok(ana, "memory/update", {
+      documentId: anaNoteId,
+      content: "two",
+      expectedRevision: 1,
+    });
+    const after = await harness.ok<Array<{ revision: number }>>(ana, "memory/history", {
+      documentId: anaNoteId,
+    });
+    expect(after.map((entry) => entry.revision)).toEqual([2, 1]);
+    await harness.denied(ana, "memory/create", {
+      scope: "bot",
+      botId: anaBotId,
+      path: "People/Ana.md",
+      content: "",
+    });
+    await harness.denied(ana, "memory/create", {
+      scope: "bot",
+      botId: anaBotId,
+      path: "../escape.md",
+      content: "",
+    });
+    const renamed = await harness.ok<{ path: string }>(ana, "memory/rename", {
+      documentId: anaNoteId,
+      path: "People/Ana Voss.md",
+    });
+    expect(renamed.path).toBe("People/Ana Voss.md");
+    const imported = await harness.ok<{ created: number; skipped: Array<{ reason: string }> }>(
+      ana,
+      "memory/importNotes",
+      {
+        scope: "bot",
+        botId: anaBotId,
+        notes: [
+          { path: "People/Ana Voss.md", content: "overwrite?" },
+          { path: "Daily/one.md", content: "new" },
+          { path: "..\bad.md", content: "x" },
+        ],
+      },
+    );
+    expect(imported.created).toBe(1);
+    expect(imported.skipped.map((entry) => entry.reason).sort()).toEqual(["exists", "invalid"]);
   });
 
   it("lets the owner of the chats see them, as a baseline", async () => {
@@ -122,6 +181,25 @@ describeWithDatabase("team space isolation", () => {
       await harness.hidden(intruder, "scratchpad/list", { botId: anaBotId }, needle);
       await harness.hidden(intruder, "routines/list", { botId: anaBotId }, needle);
       await harness.hidden(intruder, "memory/list", { botId: anaBotId }, needle);
+      await harness.denied(intruder, "memory/history", { documentId: anaNoteId }, needle);
+      await harness.denied(
+        intruder,
+        "memory/rename",
+        { documentId: anaNoteId, path: "x.md" },
+        needle,
+      );
+      await harness.denied(
+        intruder,
+        "memory/create",
+        { scope: "bot", botId: anaBotId, path: "x.md", content: "hi" },
+        needle,
+      );
+      await harness.denied(
+        intruder,
+        "memory/importNotes",
+        { scope: "bot", botId: anaBotId, notes: [{ path: "x.md", content: "hi" }] },
+        needle,
+      );
       const exported = await harness.ok(intruder, "memory/exportMarkdown", {});
       expect(JSON.stringify(exported)).not.toContain(needle);
     });
