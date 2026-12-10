@@ -85,6 +85,7 @@ import {
   userDeviceInternalAddress,
   verifyModelServesAgents,
   WorkActivities,
+  withDemoReplies,
   withHostComputerScreen,
   withSecretPersistence,
   withSecretWriteAhead,
@@ -524,11 +525,15 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     connectors;
   const baseRuntime =
     runtimeOverride ??
-    (env.agentRuntime === "scripted"
-      ? new ScriptedAgentRuntime()
-      : new PiAgentRuntime({
-          sessionRoot: env.piSessionRecording ? piSessionsRoot(env.dataDir) : undefined,
-        }));
+    (await withDemoReplies(
+      env.agentRuntime === "scripted"
+        ? new ScriptedAgentRuntime()
+        : new PiAgentRuntime({
+            sessionRoot: env.piSessionRecording ? piSessionsRoot(env.dataDir) : undefined,
+          }),
+      prisma,
+      env.demoScenario,
+    ));
   const pushTokens = new PrismaPushTokenStore(prisma, env.encryptionKey);
   const notifications =
     notificationsOverride ??

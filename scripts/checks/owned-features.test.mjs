@@ -28,7 +28,8 @@ const FEATURES = {
     "packages/db/src/linked-bot-lifecycle.ts": ["unlinkBotsInOrganization"],
   },
   "demo scenarios": {
-    "apps/api/src/cli/demo-scenario.ts": ["loadScenario"],
+    "packages/adapters/src/runtime/demo/demo-scenario.ts": ["loadScenario"],
+    "packages/adapters/src/runtime/demo/demo-replies-runtime.ts": ["DemoRepliesRuntime"],
     "apps/api/src/cli/seed-demo-scenario.ts": ["loadScenario"],
     "infra/preview/start.sh": ["DEMO_SCENARIO"],
   },

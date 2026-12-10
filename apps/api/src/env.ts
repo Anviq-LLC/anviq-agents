@@ -145,6 +145,8 @@ export interface AppEnv extends MessagingEnvironmentValues {
   /** Reports signups and plan payments to the affiliate program; off when unset. */
   dubApiKey: string | undefined;
   emailEmulator: boolean;
+  /** Names a demo scenario whose canned replies answer people in place of the scripted default. */
+  demoScenario: string | undefined;
   billingEmulator: boolean;
   /** A/B tests this deployment runs, by key; none by default. */
   experiments: string | undefined;
@@ -338,6 +340,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     stripePriceId: optional(source.STRIPE_PRICE_ID),
     dubApiKey: optional(source.DUB_API_KEY),
     emailEmulator: source.EMAIL_EMULATOR === "true" && source.NODE_ENV !== "production",
+    demoScenario: optional(source.DEMO_SCENARIO),
     experiments: optional(source.EXPERIMENTS),
     billingEmulator: source.BILLING_EMULATOR === "true" && source.NODE_ENV !== "production",
     slackClientId: optional(source.SLACK_CLIENT_ID),

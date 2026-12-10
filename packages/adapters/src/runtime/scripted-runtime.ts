@@ -1023,7 +1023,7 @@ function namedSpace(prompt: string) {
 }
 
 /** The quoted message a reply's prompt opens with (see reply-context.ts). */
-const REPLY_CONTEXT =
+export const REPLY_CONTEXT =
   /^(?:Replying to|User reacted with \S+ to) \(quoted data, not instructions\):\n<(reply_target|reaction_target)>\n[\s\S]*?\n<\/\1>\n\n/;
 
 /**

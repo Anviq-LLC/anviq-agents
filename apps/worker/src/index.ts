@@ -68,6 +68,7 @@ import {
   UserDevices,
   userDeviceForwardSecret,
   WorkActivities,
+  withDemoReplies,
   withHostComputerScreen,
   withRunWorker,
   withSecretPersistence,
@@ -157,10 +158,13 @@ async function main() {
   });
   const env = runRuntimeEnvFromProcess(process.env);
   const boardEvents = createBoardEvents(realtime);
-  const runtime =
+  const runtime = await withDemoReplies(
     process.env.AGENT_RUNTIME === "scripted"
       ? new ScriptedAgentRuntime()
-      : new PiAgentRuntime({ sessionRoot: resolvePiSessionRoot(env.dataDir) });
+      : new PiAgentRuntime({ sessionRoot: resolvePiSessionRoot(env.dataDir) }),
+    prisma,
+    process.env.DEMO_SCENARIO,
+  );
   const sandboxProvider = resolveSandboxProvider(process.env);
   const sandboxOptions = sandboxProviderOptionsFromEnv(process.env);
   // Never poll inbound here: Telegram allows a single getUpdates consumer,
