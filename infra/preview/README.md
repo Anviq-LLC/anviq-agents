@@ -29,10 +29,12 @@ To run one off Fly, set `PREVIEW_HOST` to its public hostname. Behind your own r
 set `PREVIEW_TRUSTED_PROXIES` to the proxy's address and `PREVIEW_CLIENT_IP_HEADER` to the header
 it sets, for example `x-forwarded-for`. The defaults are Fly's.
 
-Model replies are scripted, so a bot answers anything outside the seeded conversations with
-canned text, and the routines are created switched off. A scenario is one JSON file;
-`apps/api/src/cli/demo-scenario.test.ts` checks that every name in it resolves and that it holds
-only example domains.
+Messages carry a day and a clock time in the scenario's time zone, so the history reads as the
+past week. Each bot has keyword answers and a few fallbacks under `replies`, which the API and
+worker use in place of the scripted runtime's generic text when `DEMO_SCENARIO` is set; helper
+runs and bot-to-bot messages keep the scripted behaviour. The routines are created switched off.
+A scenario is one JSON file; `packages/adapters/src/runtime/demo/demo-scenario.test.ts` checks
+that every name in it resolves and that it holds only example domains.
 
 ## How it stays safe for forks
 

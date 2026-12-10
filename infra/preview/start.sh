@@ -78,6 +78,8 @@ export CLIENT_IP_HEADER=${PREVIEW_CLIENT_IP_HEADER:-fly-client-ip}
 export WAKEUP_DRIVER=graphile AGENT_RUNTIME=scripted SANDBOX_PROVIDER=fake
 export CLOUD_AGENT_PROVIDER=emulator PAYMENT_WALLET_PROVIDER=emulator
 export ANVIQ_LIVE_MODEL_CATALOG=off CONTENT_ENCRYPTION=on
+# Where the API and worker find the scenario; a bundled server cannot locate it from its own path.
+export DEMO_SCENARIO_DIR="$ROOT/infra/preview/scenarios"
 export DEMO_ACCOUNT_EMAIL=$OWNER_EMAIL DEMO_ACCOUNT_PASSWORD=$OWNER_PASSWORD
 
 migrate() {

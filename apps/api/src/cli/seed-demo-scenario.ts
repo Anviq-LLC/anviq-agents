@@ -1,6 +1,10 @@
-import { contentKeyProviderFromEnv, unwrapEnvFromKeyManager } from "@anviq/adapters";
+import {
+  contentKeyProviderFromEnv,
+  loadScenario,
+  scenarioInstant,
+  unwrapEnvFromKeyManager,
+} from "@anviq/adapters";
 import { createDb, createThreadMessage, runAsSystem } from "@anviq/db";
-import { loadScenario } from "./demo-scenario.js";
 
 interface BotRow {
   id: string;
@@ -31,6 +35,8 @@ if (process.env.DEMO_ACCOUNT_EMAIL !== ownerEmail) {
 }
 
 const apiUrl = process.env.API_URL ?? "http://127.0.0.1:3100";
+// The server's own web address is always a trusted origin, whatever the app is called.
+const webOrigin = required("WEB_ORIGIN");
 const headers = await signIn(ownerEmail, required("OWNER_PASSWORD"));
 const me = await rpc<{ userId: string; spaceId: string }>("me");
 
@@ -56,10 +62,16 @@ const botFor = (key: string) => {
   return bot;
 };
 
-const groups = await rpc<NamedRow[]>("groups/list");
+const groupRows = await rpc<NamedRow[]>("groups/list");
+const groupIds = new Map<string, string>();
 for (const group of scenario.groups) {
-  if (groups.some((row) => row.name === group.name)) continue;
-  await rpc("groups/create", { name: group.name, botIds: group.bots.map((key) => botFor(key).id) });
+  const row =
+    groupRows.find((item) => item.name === group.name) ??
+    (await rpc<NamedRow>("groups/create", {
+      name: group.name,
+      botIds: group.bots.map((key) => botFor(key).id),
+    }));
+  groupIds.set(group.name, row.id);
 }
 
 for (const routine of scenario.routines) {
@@ -116,13 +128,13 @@ async function writeContent() {
     });
   }
   for (const conversation of scenario.conversations) {
-    const bot = botFor(conversation.bot);
     const first = conversation.messages[0];
     if (!first) continue;
+    const threadId = await threadFor(conversation);
     // A thread that already holds the opening line was seeded by an earlier run.
     const marker = JSON.stringify(first.text).slice(1, -1);
     const history = await prisma.message.findMany({
-      where: { threadId: bot.threadId },
+      where: { threadId },
       select: { blocks: true },
     });
     if (history.some((message) => JSON.stringify(message.blocks).includes(marker))) continue;
@@ -138,20 +150,51 @@ async function writeContent() {
           size: file.size,
         };
       });
-      await createThreadMessage(prisma, {
-        threadId: bot.threadId,
+      const speaker =
+        message.role === "bot" ? botFor(message.from ?? conversation.bot ?? "") : null;
+      const created = await createThreadMessage(prisma, {
+        threadId,
         role: message.role,
-        botId: message.role === "bot" ? bot.id : undefined,
+        botId: speaker?.id,
         blocks: [{ kind: "text", text: message.text }, ...attachments],
       });
+      await prisma.message.update({
+        where: { id: created.id },
+        data: { createdAt: scenarioInstant(message.when, scenario.timezone) },
+      });
     }
+    await placeRoutineNotes(threadId, scenarioInstant(first.when, scenario.timezone));
+  }
+}
+
+async function threadFor(conversation: { bot?: string; group?: string }): Promise<string> {
+  if (conversation.bot) return botFor(conversation.bot).threadId;
+  const groupId = groupIds.get(conversation.group ?? "");
+  const thread = groupId && (await prisma.thread.findUnique({ where: { groupId } }));
+  if (!thread) throw new Error(`Scenario ${scenarioId}: group ${conversation.group} has no thread`);
+  return thread.id;
+}
+
+// Creating a routine leaves a note in its bot's thread, stamped with the time of the seeding. It
+// belongs before the history, or the thread would run backwards in time.
+async function placeRoutineNotes(threadId: string, firstMessageAt: Date) {
+  const notes = await prisma.message.findMany({
+    where: { threadId, role: "system", createdAt: { gt: firstMessageAt } },
+    select: { id: true, blocks: true },
+  });
+  for (const note of notes) {
+    if (!JSON.stringify(note.blocks).includes("routine_event")) continue;
+    await prisma.message.update({
+      where: { id: note.id },
+      data: { createdAt: new Date(firstMessageAt.getTime() - 3_600_000) },
+    });
   }
 }
 
 async function signIn(email: string, password: string) {
   const response = await fetch(`${apiUrl}/api/auth/sign-in/email`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin: "anviq://" },
+    headers: { "content-type": "application/json", origin: webOrigin },
     body: JSON.stringify({ email, password }),
   });
   const token = response.headers.get("set-auth-token");
@@ -163,7 +206,7 @@ async function signIn(email: string, password: string) {
       .getSetCookie()
       .map((cookie) => cookie.split(";")[0])
       .join("; "),
-    origin: "anviq://",
+    origin: webOrigin,
   };
 }
 

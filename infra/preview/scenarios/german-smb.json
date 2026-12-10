@@ -97,28 +97,174 @@
       "bot": "mia",
       "path": "notfall.md",
       "content": "# Notfälle\n\n- Gasgeruch: Fenster öffnen, kein Licht schalten, Gasnotruf wählen, danach den Notdienst informieren.\n- Heizungsausfall bei Frost: Notdienst und Lena sofort informieren.\n"
+    },
+    {
+      "scope": "user",
+      "path": "kunden.md",
+      "content": "# Wichtige Kunden\n\n- Familie Weber: Stammkunde mit Wartungsvertrag, Musterstraße 12 in Musterstadt Nord.\n- Familie Schulz: Wartungsvertrag Gastherme, Musterstadt Nord, schreibt am liebsten per WhatsApp.\n- Familie Berger: Wärmepumpe im Angebot, zahlt zuverlässig, aber oft erst nach einem Anruf.\n- Hausverwaltung Krüger: mehrere Objekte, Rechnungen immer mit Objektnummer.\n"
     }
   ],
   "conversations": [
     {
-      "bot": "anja",
+      "group": "Tagesplanung",
       "messages": [
         {
-          "role": "user",
-          "text": "Welche Rechnungen sind überfällig?"
+          "role": "bot",
+          "from": "mia",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:05"
+          },
+          "text": "Notfall von Herrn Weber, Musterstraße 12 in Musterstadt Nord: Die Heizung ist seit heute Nacht ausgefallen, draußen sind minus fünf Grad. Seine Mail kam um 05:58 Uhr. Er ist Stammkunde mit Wartungsvertrag."
         },
         {
           "role": "bot",
-          "text": "Vier Rechnungen sind offen, zusammen 6.602,90 EUR brutto.\n\n| Rechnung | Kunde | Betrag | Tage überfällig |\n| --- | --- | --- | --- |\n| R-2026-0412 | Familie Berger | 4.280,00 EUR | 29 |\n| R-2026-0419 | Bäckerei Lindner | 1.150,50 EUR | 24 |\n| R-2026-0431 | Hausverwaltung Krüger | 860,00 EUR | 15 |\n| R-2026-0438 | Praxis Dr. Weiß | 312,40 EUR | 10 |\n\nDie Rechnung von Familie Berger ist fast 30 Tage überfällig. Dort wäre nach Ihrer Regel jetzt ein persönlicher Anruf dran.",
+          "from": "lena",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:07"
+          },
+          "text": "Ich habe Sven Keller (Gas, Sanitär) eingeplant. Er ist ab 07:30 Uhr frei, die Anfahrt zu Herrn Weber dauert etwa 15 Minuten. Vorschlag: Sven fährt um 08:00 Uhr hin, eine hocheffiziente Umwälzpumpe ist in Fahrzeug 1."
+        },
+        {
+          "role": "bot",
+          "from": "anja",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:08"
+          },
+          "text": "Zur Abrechnung: Herr Weber hat keine offenen Posten. Ich rechne nach Aufwand ab: Meister 89,00 EUR pro Stunde, Anfahrt 35,00 EUR, Material nach Verbrauch."
+        },
+        {
+          "role": "user",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:15"
+          },
+          "text": "Passt. Sven soll fahren. Lena, bitte im Kalender eintragen, und Mia, informiere Herrn Weber."
+        },
+        {
+          "role": "bot",
+          "from": "lena",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:16"
+          },
+          "text": "Eingetragen: Sven Keller, 08:00 Uhr bei Herrn Weber, Fahrzeug 1."
+        },
+        {
+          "role": "bot",
+          "from": "mia",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:17"
+          },
+          "text": "Herr Weber ist per Mail informiert: Sven Keller kommt um 08:00 Uhr. Außerdem habe ich ihm im WhatsApp geschrieben, damit er es sicher sieht."
+        },
+        {
+          "role": "bot",
+          "from": "lena",
+          "when": {
+            "daysAgo": 2,
+            "time": "11:30"
+          },
+          "text": "Sven meldet: Die Umwälzpumpe war defekt und ist getauscht, die Heizung läuft seit 09:40 Uhr wieder. Einsatzdauer 1,5 Stunden, eine hocheffiziente Pumpe wurde verbaut."
+        },
+        {
+          "role": "bot",
+          "from": "anja",
+          "when": {
+            "daysAgo": 2,
+            "time": "11:32"
+          },
+          "text": "Die Rechnung R-2026-0447 für Herrn Weber ist vorbereitet.\n\n| Pos. | Leistung | Menge | Einzelpreis | Summe |\n| --- | --- | --- | --- | --- |\n| 1 | Arbeitszeit Meister | 1,5 Std. | 89,00 EUR | 133,50 EUR |\n| 2 | Heizungspumpe, hocheffizient | 1 | 320,00 EUR | 320,00 EUR |\n| 3 | Anfahrt | 1 | 35,00 EUR | 35,00 EUR |\n\nSumme netto 488,50 EUR, Mehrwertsteuer 92,82 EUR, brutto 581,32 EUR. Soll ich die Rechnung freigeben?"
+        },
+        {
+          "role": "user",
+          "when": {
+            "daysAgo": 2,
+            "time": "11:40"
+          },
+          "text": "Freigeben."
+        },
+        {
+          "role": "bot",
+          "from": "anja",
+          "when": {
+            "daysAgo": 2,
+            "time": "11:41"
+          },
+          "text": "Die Rechnung ist freigegeben und per Mail an Herrn Weber gegangen. Zahlungsziel sind 14 Tage."
+        }
+      ]
+    },
+    {
+      "bot": "anja",
+      "messages": [
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 3,
+            "time": "08:00"
+          },
+          "text": "Guten Morgen Frau Hartmann, hier ist die wöchentliche Prüfung der offenen Posten. Vier Rechnungen sind noch offen, zusammen 6.602,90 EUR brutto.\n\n| Rechnung | Kunde | Betrag | Tage überfällig |\n| --- | --- | --- | --- |\n| R-2026-0412 | Familie Berger | 4.280,00 EUR | 29 |\n| R-2026-0419 | Bäckerei Lindner | 1.150,50 EUR | 24 |\n| R-2026-0431 | Hausverwaltung Krüger | 860,00 EUR | 15 |\n| R-2026-0438 | Praxis Dr. Weiß | 312,40 EUR | 10 |\n\nDie Rechnung von Familie Berger ist fast 30 Tage überfällig. Nach Ihrer Regel wäre jetzt ein persönlicher Anruf dran.",
           "files": ["Offene-Posten.csv"]
         },
         {
           "role": "user",
-          "text": "Schreib der Bäckerei Lindner und der Hausverwaltung Krüger eine freundliche Erinnerung."
+          "when": {
+            "daysAgo": 3,
+            "time": "08:35"
+          },
+          "text": "Danke. Bei Berger rufe ich selbst an. Schreib der Bäckerei Lindner und der Hausverwaltung Krüger eine freundliche Erinnerung."
         },
         {
           "role": "bot",
-          "text": "Hier sind beide Entwürfe, noch nichts versendet.\n\n**Bäckerei Lindner**\n\nSehr geehrte Frau Lindner,\n\nunsere Rechnung R-2026-0419 über 1.150,50 EUR war am 08.11.2026 fällig. Vielleicht ist sie in der Vorweihnachtszeit untergegangen. Wir freuen uns, wenn Sie den Betrag in den nächsten Tagen überweisen.\n\nFreundliche Grüße\nHartmann Haustechnik GmbH\n\n**Hausverwaltung Krüger**\n\nSehr geehrter Herr Krüger,\n\nzu unserer Rechnung R-2026-0431 über 860,00 EUR finden wir noch keinen Zahlungseingang. Fälligkeit war der 17.11.2026. Bitte prüfen Sie kurz, ob die Überweisung bereits angewiesen ist.\n\nFreundliche Grüße\nHartmann Haustechnik GmbH\n\nSoll ich die Mails zur Freigabe an Frau Hartmann schicken?"
+          "when": {
+            "daysAgo": 3,
+            "time": "08:36"
+          },
+          "text": "Hier sind beide Entwürfe, noch nichts versendet.\n\n**Bäckerei Lindner**\n\nSehr geehrte Frau Lindner,\n\nunsere Rechnung R-2026-0419 über 1.150,50 EUR war am 08.11.2026 fällig. Vielleicht ist sie in der Vorweihnachtszeit untergegangen. Wir freuen uns, wenn Sie den Betrag in den nächsten Tagen überweisen.\n\nFreundliche Grüße\nHartmann Haustechnik GmbH\n\n**Hausverwaltung Krüger**\n\nSehr geehrter Herr Krüger,\n\nzu unserer Rechnung R-2026-0431 über 860,00 EUR finden wir noch keinen Zahlungseingang. Fälligkeit war der 17.11.2026. Bitte prüfen Sie kurz, ob die Überweisung bereits angewiesen ist.\n\nFreundliche Grüße\nHartmann Haustechnik GmbH\n\nSoll ich beide Mails senden?"
+        },
+        {
+          "role": "user",
+          "when": {
+            "daysAgo": 3,
+            "time": "08:41"
+          },
+          "text": "Ja, beide raus."
+        },
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 3,
+            "time": "08:41"
+          },
+          "text": "Beide Mails sind raus. Ich habe mir notiert, in sieben Tagen bei Lindner und Krüger nachzufragen, falls bis dahin kein Zahlungseingang da ist."
+        },
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 1,
+            "time": "17:25"
+          },
+          "text": "Zahlungseingang: Familie Berger hat 4.280,00 EUR überwiesen, die Rechnung R-2026-0412 ist damit bezahlt. Offen sind jetzt drei Rechnungen mit zusammen 2.322,90 EUR brutto."
+        },
+        {
+          "role": "user",
+          "when": {
+            "daysAgo": 1,
+            "time": "17:31"
+          },
+          "text": "Super, der Anruf hat sich gelohnt."
+        },
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 1,
+            "time": "17:31"
+          },
+          "text": "Das freut mich. Ich habe Familie Berger aus der Erinnerungsliste genommen."
         }
       ]
     },
@@ -127,19 +273,75 @@
       "messages": [
         {
           "role": "user",
+          "when": {
+            "daysAgo": 5,
+            "time": "09:10"
+          },
           "text": "Familie Berger möchte die alte Gastherme gegen eine Wärmepumpe tauschen. Einfamilienhaus, 140 Quadratmeter, Baujahr 1998. Bitte ein Angebot nach der Preisliste."
         },
         {
           "role": "bot",
+          "when": {
+            "daysAgo": 5,
+            "time": "09:12"
+          },
           "text": "Angebotsentwurf für Familie Berger, Preise netto.\n\n| Pos. | Leistung | Menge | Einzelpreis | Summe |\n| --- | --- | --- | --- | --- |\n| 1 | Luft-Wasser-Wärmepumpe 12 kW mit Hydraulikmodul | 1 | 11.900,00 EUR | 11.900,00 EUR |\n| 2 | Pufferspeicher 300 l | 1 | 980,00 EUR | 980,00 EUR |\n| 3 | Warmwasserspeicher 200 l | 1 | 1.240,00 EUR | 1.240,00 EUR |\n| 4 | Heizungspumpe, hocheffizient | 1 | 320,00 EUR | 320,00 EUR |\n| 5 | Demontage und Entsorgung Altgerät | 1 | 450,00 EUR | 450,00 EUR |\n| 6 | Montage, Meister und Monteur | 28 Std. | 78,50 EUR | 2.198,00 EUR |\n| 7 | Anfahrt | 1 | 35,00 EUR | 35,00 EUR |\n\nSumme netto 17.123,00 EUR, Mehrwertsteuer 3.253,37 EUR, brutto 20.376,37 EUR.\n\nVor Ort klären: Heizlast des Hauses, Platz für das Außengerät und ob der Zählerschrank erweitert werden muss. Die Montagestunden sind geschätzt (Mischsatz aus Meister und Monteur). Ob eine Förderung möglich ist, prüfen wir getrennt und sagen es der Familie nicht zu."
         },
         {
           "role": "user",
+          "when": {
+            "daysAgo": 5,
+            "time": "09:30"
+          },
           "text": "Danke. Mach daraus ein PDF-Anschreiben, ich schicke es morgen."
         },
         {
           "role": "bot",
+          "when": {
+            "daysAgo": 5,
+            "time": "09:31"
+          },
           "text": "Gern. Ich lege das Anschreiben mit der Tabelle als Entwurf an und lasse die Förderung bewusst weg. Soll Herr Berger persönlich angesprochen werden, oder die ganze Familie?"
+        },
+        {
+          "role": "user",
+          "when": {
+            "daysAgo": 5,
+            "time": "09:34"
+          },
+          "text": "Persönlich an Herrn Berger."
+        },
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 5,
+            "time": "09:35"
+          },
+          "text": "Das Anschreiben liegt als Entwurf bereit, adressiert an Herrn Berger. Ich melde mich in vier Tagen, falls bis dahin keine Antwort der Familie vorliegt."
+        },
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 1,
+            "time": "09:00"
+          },
+          "text": "Erinnerung: Das Angebot für die Wärmepumpe ging vor vier Tagen an Familie Berger, eine Antwort liegt nicht vor. Soll ich freundlich nachfassen?"
+        },
+        {
+          "role": "user",
+          "when": {
+            "daysAgo": 1,
+            "time": "09:20"
+          },
+          "text": "Ja, aber nicht drängeln."
+        },
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 1,
+            "time": "09:21"
+          },
+          "text": "Hier ist der Entwurf:\n\nSehr geehrter Herr Berger,\n\nvor einigen Tagen haben wir Ihnen unser Angebot für die Wärmepumpe geschickt. Falls Sie Fragen haben, etwa zur Heizlast oder zum Platz für das Außengerät, besprechen wir das gern bei einem kurzen Termin vor Ort.\n\nFreundliche Grüße\nHartmann Haustechnik GmbH\n\nSoll ich die Mail senden?"
         }
       ]
     },
@@ -147,20 +349,68 @@
       "bot": "lena",
       "messages": [
         {
+          "role": "bot",
+          "when": {
+            "daysAgo": 4,
+            "time": "07:00"
+          },
+          "text": "Guten Morgen, das ist die Tagesvorschau für die Techniker.\n\n| Techniker | Uhrzeit | Einsatz | Material |\n| --- | --- | --- | --- |\n| Sven Keller | 08:00 | Wartung Gastherme, Familie Roth, Musterstadt Mitte | Dichtungssatz, Ersatzdüse |\n| Murat Demir | 08:30 | Badsanierung, Praxis Dr. Weiß, Musterstadt Süd | Armaturen, Siphon |\n| Jonas Albrecht | 09:00 | Wärmepumpe Inbetriebnahme, Hausverwaltung Krüger, Gartenweg | Prüfset, Messgerät |\n\nPaul Richter ist heute nicht eingeplant. Bei Änderungen melde ich mich."
+        },
+        {
           "role": "user",
-          "text": "Wer kann Donnerstag nach 13 Uhr die Wartung bei Familie Schulz übernehmen? Gastherme, Standort Musterstadt Nord."
+          "when": {
+            "daysAgo": 3,
+            "time": "15:10"
+          },
+          "text": "Wer kann morgen nach 13 Uhr die Wartung bei Familie Schulz übernehmen? Gastherme, Standort Musterstadt Nord."
         },
         {
           "role": "bot",
-          "text": "Sven Keller hat Gas-Zertifikat und ist Donnerstag ab 13:00 Uhr frei. Er kommt vorher von einem Termin in Musterstadt Süd, die Anfahrt beträgt etwa 20 Minuten.\n\nVorschlag: Donnerstag 13:30 Uhr, Wartung Gastherme bei Familie Schulz, Dauer etwa 90 Minuten, Fahrzeug 1.\n\nJonas Albrecht wäre auch frei, hat aber nur Wärmepumpen-Material im Wagen."
+          "when": {
+            "daysAgo": 3,
+            "time": "15:11"
+          },
+          "text": "Sven Keller hat Gas-Zertifikat und ist morgen ab 13:00 Uhr frei. Er kommt vorher von einem Termin in Musterstadt Süd, die Anfahrt beträgt etwa 20 Minuten.\n\nVorschlag: morgen 13:30 Uhr, Wartung Gastherme bei Familie Schulz, Dauer etwa 90 Minuten, Fahrzeug 1.\n\nJonas Albrecht wäre auch frei, hat aber nur Wärmepumpen-Material im Wagen."
         },
         {
           "role": "user",
+          "when": {
+            "daysAgo": 3,
+            "time": "15:20"
+          },
           "text": "Nimm Sven. Und gib Mia Bescheid, dass sie den Termin der Familie bestätigt."
         },
         {
           "role": "bot",
-          "text": "Erledigt. Sven Keller ist für Donnerstag 13:30 Uhr im Firmenkalender eingetragen. Ich habe Mia gebeten, Familie Schulz den Termin per E-Mail zu bestätigen."
+          "when": {
+            "daysAgo": 3,
+            "time": "15:21"
+          },
+          "text": "Erledigt. Sven Keller ist morgen 13:30 Uhr im Firmenkalender eingetragen. Ich habe Mia gebeten, Familie Schulz den Termin zu bestätigen."
+        },
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:30"
+          },
+          "text": "Ich habe den Plan für heute angepasst: Sven fährt um 08:00 Uhr zum Notfall bei Herrn Weber, die Einzelheiten stehen in der Gruppe Tagesplanung. Der Termin bei Familie Schulz um 13:30 Uhr bleibt laut Planung möglich. Soll ich Familie Schulz vorsorglich Bescheid geben?"
+        },
+        {
+          "role": "user",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:40"
+          },
+          "text": "Nein, 13:30 Uhr hält. Danke."
+        },
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:40"
+          },
+          "text": "Gut, dann bleibt es dabei. Ich melde mich, falls Sven bei Herrn Weber länger braucht."
         }
       ]
     },
@@ -168,21 +418,196 @@
       "bot": "mia",
       "messages": [
         {
+          "role": "bot",
+          "when": {
+            "daysAgo": 2,
+            "time": "06:04"
+          },
+          "text": "Neue Mail von Herrn Weber, eingegangen um 05:58 Uhr:\n\n\"Guten Tag, seit heute Nacht wird die Heizung nicht mehr warm und es sind minus fünf Grad. Können Sie heute noch jemanden schicken?\"\n\nDas ist ein Heizungsausfall bei Frost, deshalb behandle ich es als Notfall. Ich habe den Fall in der Gruppe Tagesplanung gemeldet, Lena plant einen Techniker ein.\n\nAntwortentwurf an Herrn Weber:\n\nSehr geehrter Herr Weber,\n\nvielen Dank für Ihre Nachricht. Wir kümmern uns heute noch darum, unsere Disposition meldet sich in Kürze mit einem Termin bei Ihnen. Bitte lassen Sie die Heizung bis dahin ausgeschaltet und halten Sie Ihre Rufnummer bereit.\n\nFreundliche Grüße\nHartmann Haustechnik GmbH\n\nSoll ich die Antwort so senden?"
+        },
+        {
           "role": "user",
-          "text": "Mail von Herrn Weber: \"Guten Tag, seit heute Morgen wird die Heizung nicht mehr warm und es sind minus fünf Grad. Können Sie heute noch jemanden schicken?\""
+          "when": {
+            "daysAgo": 2,
+            "time": "06:10"
+          },
+          "text": "Ja, senden."
         },
         {
           "role": "bot",
-          "text": "Das ist ein Heizungsausfall bei Frost, deshalb behandle ich es als Notfall und habe Lena schon informiert.\n\nAntwortentwurf an Herrn Weber:\n\nSehr geehrter Herr Weber,\n\nvielen Dank für Ihre Nachricht. Wir kümmern uns heute noch darum. Unsere Disposition meldet sich in den nächsten 30 Minuten mit einem Termin bei Ihnen. Bitte lassen Sie die Heizung bis dahin ausgeschaltet und halten Sie die Rufnummer bereit.\n\nFreundliche Grüße\nHartmann Haustechnik GmbH\n\nSoll ich die Antwort so senden?"
+          "when": {
+            "daysAgo": 2,
+            "time": "06:11"
+          },
+          "text": "Gesendet. Sobald Lena den Termin hat, bestätige ich ihn Herrn Weber."
         },
         {
           "role": "user",
-          "text": "Frau Schulz hat im WhatsApp gefragt, ob Donnerstag 13:30 Uhr für die Wartung passt. Antworte ihr dort."
+          "when": {
+            "daysAgo": 1,
+            "time": "14:20"
+          },
+          "text": "Frau Schulz hat im WhatsApp gefragt, ob der Wartungsbericht auch per Mail kommt. Antworte ihr dort."
         },
         {
           "role": "bot",
-          "text": "Ich habe WhatsApp Web auf meinem Rechner geöffnet und den Chat mit Frau Schulz gefunden. Weil sie dort geschrieben hat, antworte ich auch dort und nicht per E-Mail.\n\nAntwort an Frau Schulz:\n\nGuten Tag Frau Schulz, Donnerstag um 13:30 Uhr passt. Unser Techniker Sven Keller kommt zur Wartung Ihrer Gastherme. Er meldet sich kurz vorher. Bitte sorgen Sie dafür, dass der Heizraum zugänglich ist.\n\nIch habe die Nachricht gesendet und den Termin in der Kundenakte vermerkt."
+          "when": {
+            "daysAgo": 1,
+            "time": "14:21"
+          },
+          "text": "Ich habe WhatsApp Web auf meinem Rechner geöffnet und den Chat mit Frau Schulz gefunden. Weil sie dort geschrieben hat, antworte ich auch dort und nicht per E-Mail.\n\nAntwort an Frau Schulz:\n\nGuten Tag Frau Schulz, ja, den Wartungsbericht schicken wir Ihnen zusätzlich per E-Mail, er liegt außerdem in Ihrer Kundenakte. Bei Fragen zur Gastherme erreichen Sie uns jederzeit hier.\n\nDie Nachricht ist gesendet, ich habe es in der Kundenakte vermerkt."
+        },
+        {
+          "role": "bot",
+          "when": {
+            "daysAgo": 1,
+            "time": "16:45"
+          },
+          "text": "Zusammenfassung des Tages: Fünf Kundenanfragen sind eingegangen, drei per Mail und zwei per WhatsApp. Vier sind beantwortet. Bei der Anfrage von Praxis Dr. Weiß (Terminverschiebung) wartet die Antwort auf Ihre Freigabe."
         }
+      ]
+    }
+  ],
+  "timezone": "Europe/Berlin",
+  "replies": [
+    {
+      "bot": "anja",
+      "answers": [
+        {
+          "keywords": ["zahlungseingang", "bezahlt", "eingegangen", "überwiesen"],
+          "text": "Zuletzt eingegangen ist die Zahlung von Familie Berger über 4.280,00 EUR. Aktuell sind drei Rechnungen offen, zusammen 2.322,90 EUR brutto. Soll ich die Liste der offenen Posten aktualisieren und Ihnen schicken?"
+        },
+        {
+          "keywords": ["erinnerung", "mahnung", "mahn", "nachfassen"],
+          "text": "Gern. Ich entwerfe die Erinnerung freundlich und nenne Rechnungsnummer, Betrag und Fälligkeit. Für welchen Kunden soll ich sie schreiben? Offen sind Bäckerei Lindner, Hausverwaltung Krüger und Praxis Dr. Weiß. Versendet wird erst nach Ihrer Freigabe."
+        },
+        {
+          "keywords": ["überfällig", "offene posten", "offen", "ausstehend", "schuldet"],
+          "text": "Offen sind aktuell drei Rechnungen, zusammen 2.322,90 EUR brutto.\n\n| Rechnung | Kunde | Betrag | Fällig seit |\n| --- | --- | --- | --- |\n| R-2026-0419 | Bäckerei Lindner | 1.150,50 EUR | 24 Tagen |\n| R-2026-0431 | Hausverwaltung Krüger | 860,00 EUR | 15 Tagen |\n| R-2026-0438 | Praxis Dr. Weiß | 312,40 EUR | 10 Tagen |\n\nBei Lindner und Krüger habe ich schon erinnert. Soll ich bei Praxis Dr. Weiß ebenfalls eine freundliche Erinnerung vorbereiten?"
+        },
+        {
+          "keywords": ["rechnung", "abrechnen", "abrechnung"],
+          "text": "Für eine neue Rechnung brauche ich Kunde, Auftrag und die Arbeitsstunden. Preise und Anfahrt nehme ich aus der Preisliste, die Mehrwertsteuer rechne ich mit 19 Prozent dazu. Dann bereite ich den Entwurf vor und Sie geben ihn frei."
+        },
+        {
+          "keywords": ["hallo", "guten morgen", "guten tag", "hi "],
+          "text": "Guten Tag Frau Hartmann. Ich kümmere mich um offene Posten, Zahlungserinnerungen und Rechnungen. Was darf ich für Sie prüfen?"
+        },
+        {
+          "keywords": ["danke", "vielen dank", "gute arbeit"],
+          "text": "Sehr gern, Frau Hartmann. Ich halte die offenen Posten im Blick und melde mich, sobald eine Zahlung eingeht."
+        }
+      ],
+      "fallbacks": [
+        "Das schaue ich mir in den offenen Posten an. Meinen Sie eine bestimmte Rechnung oder einen Kunden? Dann nenne ich Ihnen Betrag, Fälligkeit und Stand.",
+        "Dazu habe ich in der Buchhaltung gerade nichts Auffälliges. Ich kann offene Posten prüfen, Zahlungserinnerungen entwerfen oder eine Rechnung vorbereiten. Was davon soll es sein?",
+        "Verstanden. Damit ich nichts Falsches schreibe, nennen Sie mir bitte den Kunden oder die Rechnungsnummer. Gesendet wird nichts ohne Ihre Freigabe."
+      ]
+    },
+    {
+      "bot": "tobias",
+      "answers": [
+        {
+          "keywords": ["wärmepumpe", "waermepumpe"],
+          "text": "Für ein Wärmepumpen-Angebot brauche ich Wohnfläche, Baujahr, Dämmstand und ob Fußbodenheizung oder Heizkörper vorhanden sind. Als Richtwert nehme ich aus der Preisliste die 12-kW-Wärmepumpe mit Hydraulikmodul für 11.900,00 EUR netto. Ob eine Förderung möglich ist, prüfen wir getrennt."
+        },
+        {
+          "keywords": ["nachfassen", "berger", "antwort"],
+          "text": "Familie Berger hat das Wärmepumpen-Angebot erhalten, eine Antwort liegt noch nicht vor. Der Entwurf zum freundlichen Nachfassen wartet auf Ihre Freigabe."
+        },
+        {
+          "keywords": ["bad", "sanierung", "sanitär"],
+          "text": "Bei einer Badsanierung hängt der Preis stark vom Umfang ab. Ich brauche die Fläche, ob Fliesen entfernt werden müssen und welche Ausstattung gewünscht ist. Ohne Besichtigung nenne ich nur eine Spanne und markiere sie als Schätzung."
+        },
+        {
+          "keywords": ["angebot", "preis", "kosten", "kostet"],
+          "text": "Gern. Nennen Sie mir Kunde, Gebäude und gewünschte Leistung. Ich rechne nach der Preisliste: Monteur 68,00 EUR, Meister 89,00 EUR pro Stunde, Anfahrt 35,00 EUR pauschal, alles netto. Sie bekommen einen Entwurf mit Positionen und Summe netto und brutto."
+        },
+        {
+          "keywords": ["hallo", "guten morgen", "guten tag", "hi "],
+          "text": "Guten Tag Frau Hartmann. Ich erstelle Angebote nach der Preisliste. Für welchen Kunden soll ich eines vorbereiten?"
+        },
+        {
+          "keywords": ["danke", "vielen dank", "gute arbeit"],
+          "text": "Gern geschehen. Sagen Sie Bescheid, wenn ein neues Angebot rausgehen soll."
+        }
+      ],
+      "fallbacks": [
+        "Dafür brauche ich ein paar Angaben: Kunde, Objekt und was gemacht werden soll. Dann rechne ich ein Angebot nach der Preisliste.",
+        "Ich habe dazu noch keine Anfrage. Wenn Sie mir die Eckdaten nennen, erstelle ich einen Entwurf mit Positionen und Summe netto und brutto.",
+        "Verstanden. Möchten Sie ein neues Angebot, oder soll ich bei einem bestehenden nachfassen?"
+      ]
+    },
+    {
+      "bot": "lena",
+      "answers": [
+        {
+          "keywords": ["notfall", "ausfall", "störung", "gasgeruch", "wasserschaden"],
+          "text": "Bei einem Notfall plane ich den nächsten freien Techniker mit passendem Zertifikat ein und nenne die Anfahrtszeit. Bei Gasgeruch zuerst Fenster öffnen, kein Licht schalten und den Gasnotruf wählen. Wo ist der Einsatz?"
+        },
+        {
+          "keywords": ["urlaub", "abwesend", "krank"],
+          "text": "Laut Übersicht ist Jonas Albrecht vom 21. bis 25. Dezember im Urlaub, Paul Richter ist freitags nur vormittags verfügbar. Sven Keller und Murat Demir sind durchgehend eingeplant."
+        },
+        {
+          "keywords": ["einsätze", "tagesplan", "heute", "tagesvorschau"],
+          "text": "Das ist der Plan für heute:\n\n| Techniker | Uhrzeit | Einsatz | Material |\n| --- | --- | --- | --- |\n| Sven Keller | 08:00 | Wartung Gastherme, Familie Roth, Musterstadt Mitte | Dichtungssatz, Ersatzdüse |\n| Murat Demir | 08:30 | Badsanierung, Praxis Dr. Weiß, Musterstadt Süd | Armaturen, Siphon |\n| Jonas Albrecht | 09:00 | Wärmepumpe Inbetriebnahme, Hausverwaltung Krüger, Gartenweg | Prüfset, Messgerät |\n\nSoll ich etwas verschieben?"
+        },
+        {
+          "keywords": ["termin", "wartung", "frei", "techniker", "wer kann"],
+          "text": "Gern. Sagen Sie mir Kunde, Art der Arbeit und den gewünschten Zeitraum. Ich prüfe, welcher Techniker das Zertifikat hat und frei ist, und schlage einen konkreten Termin mit Anfahrtszeit vor. Eingetragen wird erst nach Ihrem Ok."
+        },
+        {
+          "keywords": ["hallo", "guten morgen", "guten tag", "hi "],
+          "text": "Guten Tag Frau Hartmann. Ich plane Einsätze und Wartungstermine. Was soll ich einplanen?"
+        },
+        {
+          "keywords": ["danke", "vielen dank", "gute arbeit"],
+          "text": "Gern. Ich melde mich, falls sich im Einsatzplan etwas ändert."
+        }
+      ],
+      "fallbacks": [
+        "Dazu schaue ich in den Plan. Nennen Sie mir bitte Kunde und gewünschten Zeitraum, dann schlage ich einen Techniker vor.",
+        "Aktuell ist im Plan nichts in Konflikt. Soll ich einen neuen Termin einplanen oder einen bestehenden verschieben?",
+        "Verstanden. Für einen konkreten Vorschlag brauche ich Ort, Art der Arbeit und Wunschtermin."
+      ]
+    },
+    {
+      "bot": "mia",
+      "answers": [
+        {
+          "keywords": ["wartungserinnerung", "30 tagen", "jährliche"],
+          "text": "In den nächsten 30 Tagen ist die jährliche Wartung bei Praxis Dr. Weiß und Bäckerei Lindner fällig. Ich habe für beide eine Terminanfrage per E-Mail entworfen. Soll ich sie Ihnen zeigen?"
+        },
+        {
+          "keywords": ["whatsapp"],
+          "text": "Ich öffne dafür WhatsApp Web auf meinem Rechner und antworte im Chat des Kunden. Welchem Kunden soll ich schreiben, und was soll drinstehen?"
+        },
+        {
+          "keywords": ["notfall", "gas", "wasserschaden", "heizung", "ausfall"],
+          "text": "Das behandle ich als Notfall. Ich melde den Fall sofort an Lena und antworte dem Kunden, dass sich die Disposition in Kürze meldet. Bei Gasgeruch weise ich zuerst auf den Gasnotruf hin. Wer hat sich gemeldet?"
+        },
+        {
+          "keywords": ["termin", "verschieben", "absage"],
+          "text": "Terminänderungen stimme ich mit Lena ab, damit kein Techniker doppelt eingeplant ist. Welcher Kunde, und welcher neue Zeitraum?"
+        },
+        {
+          "keywords": ["mail", "anfrage", "antwort", "kunde", "kunden"],
+          "text": "Ich entwerfe die Antwort kurz und freundlich auf Deutsch. Bei Notfällen melde ich den Fall sofort an Lena. Von wem ist die Nachricht, und worum geht es?"
+        },
+        {
+          "keywords": ["hallo", "guten morgen", "guten tag", "hi "],
+          "text": "Guten Tag Frau Hartmann. Ich beantworte Kundenanfragen per Mail und WhatsApp. Was ist eingegangen?"
+        },
+        {
+          "keywords": ["danke", "vielen dank", "gute arbeit"],
+          "text": "Sehr gern. Neue Kundenanfragen lege ich Ihnen wie gewohnt zur Freigabe vor."
+        }
+      ],
+      "fallbacks": [
+        "Dazu schaue ich in den Kundenanfragen. Von wem kommt die Nachricht, oder worum soll ich mich kümmern?",
+        "Aktuell gibt es keine unbeantworteten Anfragen außer der Terminverschiebung von Praxis Dr. Weiß. Soll ich dort antworten?",
+        "Verstanden. Damit ich dem Kunden das Richtige schreibe, nennen Sie mir bitte kurz den Inhalt."
       ]
     }
   ]
