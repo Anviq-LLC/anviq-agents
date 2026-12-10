@@ -12,6 +12,8 @@ import { REPLY_CONTEXT, ScriptedAgentRuntime } from "../scripted-runtime.js";
 import type { DemoScenario } from "./demo-scenario.js";
 import { loadScenario } from "./demo-scenario.js";
 
+const PROMPT_LIMIT = 2000;
+
 /**
  * Answers a person's message to a demo bot from the scenario's canned replies, and hands every
  * other run (helpers, bot-to-bot messages, resumed work) to the runtime it wraps. It runs only
@@ -38,7 +40,14 @@ export class DemoRepliesRuntime implements AgentRuntime {
   ): AsyncIterable<AgentRuntimeEvent> {
     const text = await this.answer(request);
     yield* this.inner.run(
-      text === undefined ? request : { ...request, script: [{ assistant: text, complete: true }] },
+      text === undefined
+        ? request
+        : {
+            ...request,
+            // The canned line is the whole reply, so the scripted runtime needs only a short prompt.
+            prompt: request.prompt.slice(0, PROMPT_LIMIT),
+            script: [{ assistant: text, complete: true }],
+          },
       context,
     );
   }
