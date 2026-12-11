@@ -158,6 +158,13 @@ export function BotContextCards({ botId, section }: { botId: string; section: "w
                 }
               />
             ))}
+            <SettingsRow
+              key="all-notes"
+              accessibilityRole="button"
+              title={t`All notes`}
+              chevron="right"
+              onPress={() => router.push({ pathname: "/memory", params: { botId } })}
+            />
             {!allDocs && docs.length > 5 ? (
               <SettingsRow
                 key="show-more"

@@ -1880,6 +1880,8 @@ model MemoryRevision {
   content        String
   sourceRunId    String?
   sourceThreadId String?
+  /// The person who saved this revision by hand; empty for a bot run or an import.
+  authorUserId   String?
   createdAt      DateTime       @default(now())
 
   @@unique([documentId, revision])

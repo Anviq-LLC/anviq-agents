@@ -1,17 +1,30 @@
+import { ChatMarkdown } from "@anviq/chat-ui/native";
 import type { MemoryDocument } from "@anviq/contracts";
-import { isDeletableMemoryDocument } from "@anviq/contracts";
+import {
+  buildMemoryGraph,
+  isDeletableMemoryDocument,
+  linkWikilinks,
+  noteTitle,
+  splitFrontmatter,
+} from "@anviq/contracts";
 import { fetchFresh } from "@anviq/core/query";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeActionButton } from "../../components/native/native-action-button";
+import { useSpaceChanges } from "../../lib/api/roster-signals";
 import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import { useSideInsets } from "../../lib/layout/side-insets";
-import { native, useThemedStyles } from "../../lib/native/native";
+import {
+  native,
+  useMobileTokens,
+  useResolvedAppearance,
+  useThemedStyles,
+} from "../../lib/native/native";
 import { useScreenHeader } from "../../lib/navigation/screen-header";
 import { formRead, queryClient, rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
@@ -26,12 +39,17 @@ export default function MemoryNoteScreen() {
   const router = useRouter();
   const sideInsets = useSideInsets();
   const styles = useThemedStyles(createStyles);
+  const tokens = useMobileTokens();
+  const colorScheme = useResolvedAppearance();
   const { t } = useLingui();
   const [note, setNote] = useState<MemoryDocument | null>(null);
   const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
   const [closing, setClosing] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const offered = useRef(0);
   const { id, botId } = params;
 
   // There is no single-note read, so find the note in its bot's or the space's list.
@@ -44,7 +62,26 @@ export default function MemoryNoteScreen() {
     queryKey: [...botList.queryKey, id] as unknown as typeof botList.queryKey,
   };
   const listQuery = useScreenQuery(listRead, { onForeground: false });
+  // How much of the bot's memory no longer fits in what it reads; shared notes have no one bot.
+  const budgetQuery = useScreenQuery(rpcQuery("memory/budget", { botId: botId ?? "" }), {
+    enabled: Boolean(botId),
+  });
+  const budget = botId ? budgetQuery.data : undefined;
+  const bytesLeftOut = budget
+    ? budget.omitted.reduce((sum, entry) => sum + entry.totalBytes, 0) +
+      budget.documents.reduce((sum, entry) => sum + entry.totalBytes - entry.includedBytes, 0)
+    : 0;
+  const leftOutKb = Math.ceil(bytesLeftOut / 1024);
   const { refetch } = listQuery;
+  // Bots and teammates save notes too, so the list is read again when the server says it moved.
+  useSpaceChanges(
+    "memory",
+    () => {
+      void refetch();
+      if (botId) void budgetQuery.refetch();
+    },
+    true,
+  );
   // Only what this visit read: a copy an earlier one left is not the note as it is now.
   const listed =
     listQuery.isFetchedAfterMount && listQuery.status === "success" ? listQuery.data : undefined;
@@ -56,7 +93,10 @@ export default function MemoryNoteScreen() {
     setShown(null);
     setNote(null);
     setDraft("");
+    setEditing(false);
+    setRenaming(null);
     setGone(false);
+    offered.current = 0;
   }
   useEffect(() => {
     if (!listed || shown === key) return;
@@ -65,6 +105,7 @@ export default function MemoryNoteScreen() {
     if (!found) return setGone(true);
     setNote(found);
     setDraft(found.content);
+    setEditing(found.content === "");
   }, [listed, shown, key, id]);
 
   const saving = useSave({
@@ -103,7 +144,17 @@ export default function MemoryNoteScreen() {
     onSaved: () => setClosing(true),
     closesScreen: true,
   });
-  const busy = saving.pending || removal.pending;
+  const renamer = useSave({
+    save: async (path: string, send) => send("memory/rename", { documentId: id, path }),
+    stale: [botList.queryKey],
+    onSaved: (renamed) => {
+      setNote((current) =>
+        current ? { ...current, path: renamed.path, revision: renamed.revision } : renamed,
+      );
+      setRenaming(null);
+    },
+  });
+  const busy = saving.pending || removal.pending || renamer.pending;
   const loadFailed = Boolean(listQuery.error) && !listQuery.isFetching && !note && !gone;
   const state = gone ? "gone" : note ? "ready" : loadFailed ? "failed" : "loading";
   const error = loadFailed
@@ -112,13 +163,28 @@ export default function MemoryNoteScreen() {
       ? errorText(saving.error, t`Could not save`)
       : removal.error
         ? errorText(removal.error, t`Could not delete note`)
-        : null;
+        : renamer.error
+          ? errorText(renamer.error, t`Could not rename`)
+          : null;
 
   useEffect(() => {
     if (closing) router.back();
   }, [closing, router]);
 
   const dirty = Boolean(note) && draft !== note?.content;
+  // A save made elsewhere shows at once while nothing here is changed; otherwise the author picks.
+  const newest = listed?.find((doc) => doc.id === id);
+  useEffect(() => {
+    if (!newest || !note || busy || newest.revision <= note.revision) return;
+    if (draft === note.content) {
+      setNote(newest);
+      setDraft(newest.content);
+    } else if (offered.current < newest.revision) {
+      offered.current = newest.revision;
+      offerLatest(newest);
+    }
+  }, [newest, note, draft, busy]);
+
   // A note deleted elsewhere keeps its draft on screen, read-only, with nothing left to save,
   // and leaving still asks before the draft is lost.
   const writable = state === "ready" && !busy && !closing;
@@ -178,12 +244,22 @@ export default function MemoryNoteScreen() {
     ]);
   }
 
+  const graph = useMemo(() => (listed ? buildMemoryGraph(listed) : null), [listed]);
+  const backlinks = (note && graph?.backlinks.get(note.id)) ?? [];
+  const readable = useMemo(
+    () => (listed ? linkWikilinks(splitFrontmatter(draft).body, listed) : draft),
+    [draft, listed],
+  );
+  const canRename = note ? isDeletableMemoryDocument(note.path) : false;
+
   useScreenHeader({
     title: note?.path ?? "",
     action:
       !note || state === "gone"
         ? null
-        : { label: t`Save`, disabled: !(dirty && writable), onPress: () => save() },
+        : editing
+          ? { label: t`Save`, disabled: !(dirty && writable), onPress: () => save() }
+          : { label: t`Edit`, disabled: !writable, onPress: () => setEditing(true) },
   });
 
   return (
@@ -197,7 +273,7 @@ export default function MemoryNoteScreen() {
         {state === "loading" ? (
           <ActivityIndicator color={native.secondaryLabel} accessibilityLabel={t`Loading…`} />
         ) : null}
-        {note ? (
+        {note && editing ? (
           <TextInput
             value={draft}
             onChangeText={setDraft}
@@ -208,8 +284,43 @@ export default function MemoryNoteScreen() {
             style={styles.editor}
           />
         ) : null}
+        {note && !editing ? (
+          <ChatMarkdown
+            palette={tokens}
+            colorScheme={colorScheme}
+            onOpenPage={(pageId) =>
+              router.push({ pathname: "/memory-note", params: { id: pageId, botId } })
+            }
+          >
+            {readable}
+          </ChatMarkdown>
+        ) : null}
         {state === "gone" ? (
           <Text style={styles.secondary}>{t`This note no longer exists`}</Text>
+        ) : null}
+        {leftOutKb > 0 ? (
+          <Text style={styles.secondary}>
+            {t`About ${leftOutKb} KB of memory no longer reaches the bot.`}
+          </Text>
+        ) : null}
+        {note && backlinks.length > 0 ? (
+          <>
+            <Text style={styles.secondary}>{t`Linked from`}</Text>
+            {backlinks.map((from) => {
+              const source = listed?.find((doc) => doc.id === from);
+              return source ? (
+                <NativeActionButton
+                  key={from}
+                  fill={false}
+                  label={noteTitle(source.path)}
+                  onPress={() =>
+                    router.push({ pathname: "/memory-note", params: { id: from, botId } })
+                  }
+                  prominence="plain"
+                />
+              ) : null;
+            })}
+          </>
         ) : null}
         {error ? (
           <Text accessibilityRole="alert" style={styles.error}>
@@ -223,6 +334,56 @@ export default function MemoryNoteScreen() {
             onPress={() => void refetch()}
             prominence="secondary"
           />
+        ) : null}
+        {note && state !== "gone" ? (
+          <NativeActionButton
+            disabled={busy || closing}
+            fill={false}
+            label={t`History`}
+            onPress={() =>
+              router.push({ pathname: "/memory-history", params: { id: note.id, botId } })
+            }
+            prominence="secondary"
+          />
+        ) : null}
+        {note && state !== "gone" && canRename ? (
+          renaming === null ? (
+            <NativeActionButton
+              disabled={busy || closing}
+              fill={false}
+              label={t`Rename`}
+              onPress={() => setRenaming(note.path.replace(/\.md$/i, ""))}
+              prominence="secondary"
+            />
+          ) : (
+            <>
+              <TextInput
+                value={renaming}
+                onChangeText={setRenaming}
+                accessibilityLabel={t`Note name`}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.input}
+              />
+              <NativeActionButton
+                fill={false}
+                label={t`Rename`}
+                busy={renamer.pending}
+                disabled={!renaming.trim() || busy}
+                onPress={() =>
+                  renamer.run(
+                    /\.md$/i.test(renaming.trim()) ? renaming.trim() : `${renaming.trim()}.md`,
+                  )
+                }
+              />
+              <NativeActionButton
+                fill={false}
+                label={t`Cancel`}
+                onPress={() => setRenaming(null)}
+                prominence="secondary"
+              />
+            </>
+          )
         ) : null}
         {note && state !== "gone" && isDeletableMemoryDocument(note.path) ? (
           <NativeActionButton
@@ -250,6 +411,14 @@ function createStyles() {
       padding: 14,
       fontSize: 15,
       lineHeight: 21,
+    },
+    input: {
+      borderRadius: 10,
+      backgroundColor: native.fill,
+      color: native.label,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 15,
     },
     secondary: { color: native.secondaryLabel, fontSize: 15 },
     error: { color: mobileTokens().destructive, fontSize: 13 },

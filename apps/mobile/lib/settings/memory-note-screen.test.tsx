@@ -30,9 +30,19 @@ vi.mock("../appearance/appearance", () => ({
 vi.mock("../native/native", () => ({
   native: {},
   useThemedStyles: (create: () => unknown) => create(),
+  useMobileTokens: () => ({}),
+  useResolvedAppearance: () => "light",
+}));
+vi.mock("../api/roster-signals", () => ({ useSpaceChanges: () => undefined }));
+vi.mock("@anviq/chat-ui/native", () => ({
+  ChatMarkdown: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("../api/api", () => ({
-  rpc: mocks.rpc,
+  // The prompt budget is answered here so each test only scripts the notes it is about.
+  rpc: (proc: string, ...args: unknown[]) =>
+    proc === "memory/budget"
+      ? Promise.resolve({ limitBytes: 1, usedBytes: 0, documents: [], omitted: [] })
+      : mocks.rpc(proc, ...args),
   currentApiBase: () => "https://app.example.test",
   selectedSpaceId: () => "space-1",
   captureApiRequestContext: async (spaceId: string | null = "space-1") => ({
@@ -145,6 +155,8 @@ function editor() {
   return container.querySelector("textarea") as HTMLTextAreaElement | null;
 }
 async function type(text: string) {
+  // A note opens to read; the header offers Edit first.
+  if (!editor()) await headerSave();
   const input = editor();
   if (!input) throw new Error("Missing editor");
   await act(async () => {
@@ -182,6 +194,9 @@ it("edits a bot's note against the revision it opened, then goes back", async ()
     expect.anything(),
   );
   expect(mocks.options.title).toBe("preferences.md");
+  expect(editor()).toBeNull();
+  expect(container.textContent).toContain("Prefers short replies.");
+  await headerSave();
   expect(editor()?.value).toBe(note.content);
   expect((await headerSave()).disabled).toBe(true);
   expect(mocks.preventRemove.active).toBe(false);
@@ -316,7 +331,7 @@ it("opens a shared note from the space's notes and never offers to delete MEMORY
   await render();
   expect(mocks.rpc).toHaveBeenCalledWith("memory/list", { scope: "user" }, expect.anything());
   expect(mocks.options.title).toBe("MEMORY.md");
-  expect(editor()).not.toBeNull();
+  expect(editor()).toBeNull();
   expect(button("Delete")).toBeUndefined();
 });
 
@@ -333,7 +348,7 @@ it("says when the note is gone and retries a failed load", async () => {
   await render();
   expect(editor()).toBeNull();
   await act(async () => button("Retry")?.click());
-  expect(editor()?.value).toBe(note.content);
+  expect(container.textContent).toContain("Prefers short replies.");
 });
 
 it.each([
@@ -397,10 +412,11 @@ it("loads the new note when the screen is reused for another one", async () => {
   const other = { ...note, id: "note-2", path: "sources.md", content: "Cite primary sources.\n" };
   mocks.rpc.mockResolvedValue([note, other]);
   await render();
-  expect(editor()?.value).toBe(note.content);
+  expect(container.textContent).toContain("Prefers short replies.");
   mocks.params = { id: other.id, botId: note.botId };
   await render();
-  expect(editor()?.value).toBe(other.content);
+  expect(container.textContent).toContain("Cite primary sources.");
+  expect(container.textContent).not.toContain("Prefers short replies.");
   expect(mocks.options.title).toBe("sources.md");
 });
 
@@ -437,6 +453,7 @@ it("reads a note afresh when the screen switches to another note of the same bot
   await render();
   mocks.params = { id: other.id, botId: note.botId };
   await render();
+  await headerSave();
   expect(editor()?.value).toBe(current.content);
   await type("Edited\n");
   await headerSave();

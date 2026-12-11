@@ -173,6 +173,8 @@ export default function SettingsLayout() {
       />
       {/* Titled by the screen once the note loads. */}
       <Stack.Screen name="memory-note" options={glassHeaderOptions("")} />
+      <Stack.Screen name="memory-history" options={glassHeaderOptions("")} />
+      <Stack.Screen name="memory-graph" options={glassHeaderOptions("")} />
       <Stack.Screen
         name="plugin"
         // Named after the plugin it opened.

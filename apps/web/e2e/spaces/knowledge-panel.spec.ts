@@ -46,6 +46,8 @@ test("memory and skills are readable and editable in the app", async ({ page }, 
   const memoryRow = spaceDocs.getByRole("button", { name: /MEMORY\.md/ });
   await expect(memoryRow).toBeVisible();
   await memoryRow.click();
+  const editNote = spaceDocs.getByRole("button", { name: "Edit", exact: true });
+  await editNote.click();
   const docEditor = spaceDocs.locator("textarea");
   const marker = `Edited in e2e ${stamp}`;
   await docEditor.fill(`# Memory\n\n${marker}\n`);
@@ -72,6 +74,7 @@ test("memory and skills are readable and editable in the app", async ({ page }, 
   }
 
   await memoryRow.click();
+  await editNote.click();
   await expect(docEditor).toHaveValue(new RegExp(marker));
   await captureScreenshot(page, testInfo, "84-space-memory-saved");
   const sharedDocuments = await rpc<MemoryDocument[]>(page, "memory/list", { scope: "user" });
@@ -81,12 +84,11 @@ test("memory and skills are readable and editable in the app", async ({ page }, 
   // Export must fetch fresh content and exclude the bot's private document.
   const sharedDocument = sharedDocuments.find((doc) => doc.path === "MEMORY.md")!;
   const latestMarker = `Latest shared memory ${stamp}`;
-  await rpc(page, "memory/update", { documentId: sharedDocument.id, content: latestMarker });
-  // A concurrent writer must not be overwritten by this open editor.
+  // A concurrent writer must not be overwritten by this open editor, and the open note hears of it.
   await docEditor.fill("Unsaved draft");
-  await spaceDocs.getByRole("button", { name: "Save", exact: true }).click();
+  await rpc(page, "memory/update", { documentId: sharedDocument.id, content: latestMarker });
   await expect(
-    spaceDocs.getByText("Document changed. Reopen to edit the latest version.", { exact: true }),
+    spaceDocs.getByText("This note changed while you were editing.", { exact: true }),
   ).toBeVisible();
   await expect(docEditor).toHaveValue("Unsaved draft");
   await expect(spaceDocs.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
@@ -109,15 +111,15 @@ test("memory and skills are readable and editable in the app", async ({ page }, 
   expect(exported).not.toContain(marker);
   expect(exported).not.toContain("# Chief");
   // Exporting must not hide why Save stays disabled.
-  const conflictNotice = spaceDocs.getByText(
-    "Document changed. Reopen to edit the latest version.",
-    { exact: true },
-  );
+  const conflictNotice = spaceDocs.getByText("This note changed while you were editing.", {
+    exact: true,
+  });
   await expect(conflictNotice).toBeVisible();
   await expect(spaceDocs.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await spaceDocs.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(conflictNotice).toHaveCount(0);
   await memoryRow.click();
+  await editNote.click();
   await expect(docEditor).toHaveValue(latestMarker);
 
   // Any shared document but MEMORY.md can be deleted after a confirmation.

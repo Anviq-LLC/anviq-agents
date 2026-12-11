@@ -25,6 +25,8 @@ const settingsScreens = new Set([
   "language",
   "memory",
   "memory-note",
+  "memory-history",
+  "memory-graph",
   "model-settings",
   "models",
   "organization",

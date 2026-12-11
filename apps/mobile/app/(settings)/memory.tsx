@@ -1,28 +1,45 @@
+import { batchNotes, prepareNoteImport } from "@anviq/contracts";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text } from "react-native";
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeActionButton } from "../../components/native/native-action-button";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
+import { useSpaceChanges } from "../../lib/api/roster-signals";
 import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import { useSideInsets } from "../../lib/layout/side-insets";
+import { pickNoteFiles } from "../../lib/memory/pick-notes";
 import { native, useThemedStyles } from "../../lib/native/native";
-import { queryClient, rpcQuery } from "../../lib/query/query";
+import { queryClient, rpcQuery, useSave } from "../../lib/query/query";
 
-/** The notes every bot in this space shares. A bot's own notes live in its chat settings. */
+/** The notes every bot in this space shares, or one bot's own when opened with its id. */
 export default function MemoryScreen() {
   const router = useRouter();
+  const { botId } = useLocalSearchParams<{ botId?: string }>();
+  const target = botId ? ({ scope: "bot", botId } as const) : ({ scope: "user" } as const);
   const sideInsets = useSideInsets();
   const styles = useThemedStyles(createStyles);
   const { t } = useLingui();
-  const read = rpcQuery("memory/list", { scope: "user" });
+  const read = rpcQuery("memory/list", target);
   // A refetch replaces one still running, so a slow earlier read cannot bring back a deleted note.
   const { data: notes, error: failure, refetch } = useQuery(read, queryClient);
   const error = failure ? errorText(failure, t`Could not load memory`) : null;
   const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState<string | null>(null);
+  const [summary, setSummary] = useState<{ created: number; existed: number; left: number } | null>(
+    null,
+  );
 
   // Bots write memory as they run, and a note may have changed in its editor.
   useFocusEffect(
@@ -30,6 +47,7 @@ export default function MemoryScreen() {
       void refetch();
     }, [refetch]),
   );
+  useSpaceChanges("memory", () => refetch(), true);
 
   async function refresh() {
     setRefreshing(true);
@@ -37,32 +55,155 @@ export default function MemoryScreen() {
     setRefreshing(false);
   }
 
+  const create = useSave({
+    save: async (name: string, send) =>
+      send("memory/create", {
+        ...target,
+        path: /\.md$/i.test(name) ? name : `${name}.md`,
+        content: "",
+      }),
+    stale: [read.queryKey],
+    onSaved: (note) => {
+      setCreating(null);
+      router.push({ pathname: "/memory-note", params: { id: note.id, botId } });
+    },
+  });
+  const importing = useSave({
+    save: async (_: undefined, send) => {
+      const files = await pickNoteFiles();
+      if (!files) return null;
+      const { notes: ready, rejected } = prepareNoteImport(files);
+      let created = 0;
+      let existed = 0;
+      let left = rejected.length;
+      for (const batch of batchNotes(ready)) {
+        const result = await send("memory/importNotes", { ...target, notes: batch });
+        created += result.created;
+        existed += result.skipped.filter((entry) => entry.reason === "exists").length;
+        left += result.skipped.filter((entry) => entry.reason === "invalid").length;
+      }
+      return { created, existed, left };
+    },
+    stale: [read.queryKey],
+    onSaved: (outcome) => setSummary(outcome),
+  });
+
+  const needle = query.trim().toLowerCase();
+  const shown = needle
+    ? notes?.filter(
+        (note) =>
+          note.path.toLowerCase().includes(needle) || note.content.toLowerCase().includes(needle),
+      )
+    : notes;
+
   return (
     <SafeAreaView edges={["bottom"]} style={styles.screen}>
       <ScrollView
         style={sideInsets}
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {!notes && !error ? (
           <ActivityIndicator color={native.secondaryLabel} accessibilityLabel={t`Loading…`} />
         ) : null}
+        {notes ? (
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t`Search notes`}
+            accessibilityLabel={t`Search notes`}
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            style={styles.input}
+          />
+        ) : null}
         {notes?.length === 0 ? (
           <Text style={styles.secondary}>{t`Nothing remembered yet`}</Text>
         ) : null}
-        {notes?.length ? (
+        {shown?.length ? (
           <SettingsGroup>
-            {notes.map((note) => (
+            {shown.map((note) => (
               <SettingsRow
                 key={note.id}
                 accessibilityRole="button"
                 chevron="right"
-                onPress={() => router.push({ pathname: "/memory-note", params: { id: note.id } })}
+                onPress={() =>
+                  router.push({ pathname: "/memory-note", params: { id: note.id, botId } })
+                }
                 title={note.path}
               />
             ))}
           </SettingsGroup>
+        ) : null}
+        {notes ? (
+          creating === null ? (
+            <>
+              <NativeActionButton
+                fill={false}
+                label={t`New note`}
+                onPress={() => setCreating("")}
+                prominence="secondary"
+              />
+              <NativeActionButton
+                fill={false}
+                label={t`Graph`}
+                onPress={() => router.push({ pathname: "/memory-graph", params: { botId } })}
+                prominence="secondary"
+              />
+              <NativeActionButton
+                fill={false}
+                label={t`Import notes`}
+                busy={importing.pending}
+                onPress={() => importing.run(undefined)}
+                prominence="secondary"
+              />
+            </>
+          ) : (
+            <>
+              <TextInput
+                value={creating}
+                onChangeText={setCreating}
+                placeholder={t`Folder/Name`}
+                accessibilityLabel={t`Note name`}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoFocus
+                style={styles.input}
+              />
+              <NativeActionButton
+                fill={false}
+                label={t`Create`}
+                busy={create.pending}
+                disabled={!creating.trim()}
+                onPress={() => create.run(creating.trim())}
+              />
+              <NativeActionButton
+                fill={false}
+                label={t`Cancel`}
+                onPress={() => setCreating(null)}
+                prominence="secondary"
+              />
+            </>
+          )
+        ) : null}
+        {summary ? (
+          <Text accessibilityRole="summary" style={styles.secondary}>
+            {t`Notes imported: ${summary.created}`}
+            {summary.existed ? ` ${t`Already there: ${summary.existed}`}` : ""}
+            {summary.left ? ` ${t`Not notes: ${summary.left}`}` : ""}
+          </Text>
+        ) : null}
+        {create.error ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {errorText(create.error, t`Could not create the note`)}
+          </Text>
+        ) : null}
+        {importing.error ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {errorText(importing.error, t`Could not import`)}
+          </Text>
         ) : null}
         {error ? (
           <Text accessibilityRole="alert" style={styles.error}>
@@ -87,6 +228,14 @@ function createStyles() {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: native.groupedPage },
     content: { padding: 20, gap: 16 },
+    input: {
+      borderRadius: 10,
+      backgroundColor: native.fill,
+      color: native.label,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 15,
+    },
     secondary: { color: native.secondaryLabel, fontSize: 15 },
     error: { color: mobileTokens().destructive, fontSize: 13 },
   });

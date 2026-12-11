@@ -17,7 +17,11 @@ import { Prisma, withTransactionRetry } from "@anviq/db";
 
 /** Memory is the Space's: every member's runs read and write the same documents. */
 export class MarkdownMemoryStore implements MemoryStore {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    /** Called after a document is saved or removed, so open apps can read it again. */
+    private readonly onChange?: (spaceId: string) => void,
+  ) {}
 
   describe() {
     return {
@@ -73,7 +77,7 @@ export class MarkdownMemoryStore implements MemoryStore {
   async commit(request: MemoryCommitRequest, context: AdapterContext): Promise<MemoryRevision> {
     // A save replaces the current content and appends its history atomically.
     // Conflicts retry the whole transaction so revision numbers use fresh state.
-    return withTransactionRetry(() =>
+    const revision = await withTransactionRetry(() =>
       this.prisma.$transaction(
         async (tx) => {
           const existing = await tx.memoryDocument.findFirst({
@@ -110,6 +114,7 @@ export class MarkdownMemoryStore implements MemoryStore {
               content: request.content,
               sourceRunId: request.sourceRunId,
               sourceThreadId: request.sourceThreadId,
+              authorUserId: request.authorUserId,
             },
           });
           return { id: doc.id, path: doc.path, revision: doc.revision, content: doc.content };
@@ -117,6 +122,8 @@ export class MarkdownMemoryStore implements MemoryStore {
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       ),
     );
+    this.onChange?.(context.spaceId);
+    return revision;
   }
 
   async remove(
@@ -133,6 +140,7 @@ export class MarkdownMemoryStore implements MemoryStore {
         path: request.path,
       },
     });
+    if (count > 0) this.onChange?.(context.spaceId);
     return { removed: count > 0 };
   }
 

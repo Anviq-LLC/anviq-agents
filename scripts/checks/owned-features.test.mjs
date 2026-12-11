@@ -23,6 +23,11 @@ const FEATURES = {
     "apps/api/src/routes/account.ts": ["hidePluginMarketplace"],
     "apps/web/src/pages/plugins/use-catalog-browse.ts": ["hideMarketplace"],
   },
+  "linked notes memory editor": {
+    "packages/contracts/src/memory/memory-links.ts": ["buildMemoryGraph", "linkWikilinks"],
+    "apps/api/src/routes/memory-notes.ts": ["noteHistory", "importNotes"],
+    "apps/web/src/pages/memory/MemoryNotePanel.tsx": ["MemoryNotePanel"],
+  },
   "linked bots": {
     "packages/db/src/linked-bots.ts": ["linkBotIntoSpace", "resolveGroupBotIds"],
     "packages/db/src/linked-bot-lifecycle.ts": ["unlinkBotsInOrganization"],
