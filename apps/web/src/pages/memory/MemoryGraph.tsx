@@ -86,6 +86,7 @@ export default function MemoryGraph({
               x={at.x}
               y={at.y - 8 - Math.min(node.degree, 8)}
               textAnchor="middle"
+              // off-scale: graph labels sit between nodes and must stay small
               className="fill-foreground text-[10px]"
             >
               {node.title.length > 22 ? `${node.title.slice(0, 21)}…` : node.title}
