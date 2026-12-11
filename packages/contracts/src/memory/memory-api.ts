@@ -5,7 +5,11 @@ import { MEMORY_NOTE_MAX_BYTES } from "./memory-path.js";
 
 export const MEMORY_HISTORY_LIMIT = 50;
 
-const NoteContent = z.string().max(MEMORY_NOTE_MAX_BYTES);
+/** A note's text, at most MEMORY_NOTE_MAX_BYTES once encoded. */
+export const NoteContent = z
+  .string()
+  .max(MEMORY_NOTE_MAX_BYTES)
+  .refine((text) => new TextEncoder().encode(text).length <= MEMORY_NOTE_MAX_BYTES);
 
 /** Who saved a revision: the reader, a teammate, a bot during a run, or nobody known (an import). */
 export const MemoryRevisionAuthorSchema = z.discriminatedUnion("kind", [

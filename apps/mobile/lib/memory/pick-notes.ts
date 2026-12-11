@@ -32,11 +32,16 @@ export async function pickNoteFiles(): Promise<NoteImportFile[] | null> {
         let total = 0;
         const entries = unzipSync(new Uint8Array(await file.arrayBuffer()), {
           // Only notes of a sane size are opened, and the archive may unpack to this much.
+          // The rest are listed unread, so the import counts them as left out.
           filter: (entry) => {
-            if (!/\.md$/i.test(entry.name) || entry.originalSize > MEMORY_NOTE_MAX_BYTES)
-              return false;
-            total += entry.originalSize;
-            return total <= MAX_ZIP_BYTES;
+            if (entry.name.endsWith("/")) return false;
+            const open =
+              /\.md$/i.test(entry.name) &&
+              entry.originalSize <= MEMORY_NOTE_MAX_BYTES &&
+              total + entry.originalSize <= MAX_ZIP_BYTES;
+            if (open) total += entry.originalSize;
+            else notes.push({ path: entry.name, content: "", unread: true });
+            return open;
           },
         });
         for (const [path, bytes] of Object.entries(entries)) {
@@ -44,7 +49,11 @@ export async function pickNoteFiles(): Promise<NoteImportFile[] | null> {
         }
       } else {
         const isNote = /\.md$/i.test(asset.name) && file.size <= MEMORY_NOTE_MAX_BYTES;
-        notes.push({ path: asset.name, content: isNote ? await file.text() : "" });
+        notes.push(
+          isNote
+            ? { path: asset.name, content: await file.text() }
+            : { path: asset.name, content: "", unread: true },
+        );
       }
     } finally {
       try {

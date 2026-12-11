@@ -8,7 +8,8 @@ export const MEMORY_IMPORT_BATCH_BYTES = 4 * 1024 * 1024;
 /** One import takes at most this many bytes of notes in all. */
 export const MEMORY_IMPORT_MAX_BYTES = 40 * 1024 * 1024;
 
-export type NoteImportFile = { path: string; content: string };
+/** `unread` marks a file the picker skipped (too big, or past the archive limit): it has no text. */
+export type NoteImportFile = { path: string; content: string; unread?: boolean };
 export type NoteImportRejection = {
   path: string;
   reason: "not-note" | "too-large" | "unsafe-path" | "reserved" | "too-many" | "duplicate";
@@ -61,7 +62,7 @@ export function prepareNoteImport(files: readonly NoteImportFile[]): {
       continue;
     }
     const size = byteLength(file.content);
-    if (size > MEMORY_NOTE_MAX_BYTES) {
+    if (file.unread || size > MEMORY_NOTE_MAX_BYTES) {
       rejected.push({ path, reason: "too-large" });
       continue;
     }

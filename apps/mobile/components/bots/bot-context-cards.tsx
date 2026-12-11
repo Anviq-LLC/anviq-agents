@@ -144,8 +144,8 @@ export function BotContextCards({ botId, section }: { botId: string; section: "w
         </View>
       ) : null}
       {addWork.dialog}
-      {docs.length ? (
-        <View style={{ marginTop: section === "memory" ? 0 : 24 }}>
+      {section === "memory" ? (
+        <View style={{ marginTop: 0 }}>
           <SettingsGroup label={t`Memory`}>
             {(allDocs ? docs : docs.slice(0, 5)).map((doc) => (
               <SettingsRow

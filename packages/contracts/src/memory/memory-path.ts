@@ -22,10 +22,12 @@ export function normalizeMemoryPath(
       part === "" ||
       part === "." ||
       part === ".." ||
+      /^\.md$/i.test(part) ||
       [...part].some((char) => (char.codePointAt(0) ?? 0) < 32),
   );
   if (unsafe) return { ok: false, problem: "unsafe" };
-  if (path === MEMORY_INDEX_PATH) return { ok: false, problem: "reserved" };
+  if (path.toLowerCase() === MEMORY_INDEX_PATH.toLowerCase())
+    return { ok: false, problem: "reserved" };
   return { ok: true, path };
 }
 

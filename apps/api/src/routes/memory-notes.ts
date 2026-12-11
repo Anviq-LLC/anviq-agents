@@ -39,6 +39,28 @@ function checkedPath(input: string): string {
   return result.path;
 }
 
+/** Links match names without regard to case, so two paths that differ only in case clash. */
+async function pathTaken(
+  deps: Deps,
+  actor: Actor,
+  scope: string,
+  botId: string | null | undefined,
+  path: string,
+  exceptId?: string,
+): Promise<boolean> {
+  const found = await deps.prisma.memoryDocument.findFirst({
+    where: {
+      spaceId: actor.spaceId,
+      scope,
+      botId: botId ?? null,
+      path: { equals: path, mode: "insensitive" },
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
+    select: { id: true },
+  });
+  return found !== null;
+}
+
 /** A new note, refused when its path already holds one. */
 export async function createNote(
   deps: Deps,
@@ -52,6 +74,7 @@ export async function createNote(
     await assertBot(input.botId);
   }
   const botId = input.scope === "bot" ? input.botId : undefined;
+  if (await pathTaken(deps, actor, input.scope, botId, path)) throw new MemoryNoteExistsError(path);
   try {
     const saved = await deps.memory.commit(
       {
@@ -80,11 +103,9 @@ export async function renameNote(deps: Deps, actor: Actor, documentId: string, n
   if (!doc) throw new IsolationError();
   if (doc.path === MEMORY_INDEX_PATH) throw new MemoryPathError("the index cannot be renamed");
   if (doc.path === path) return doc;
-  const taken = await deps.prisma.memoryDocument.findFirst({
-    where: { spaceId: actor.spaceId, scope: doc.scope, botId: doc.botId, path },
-    select: { id: true },
-  });
-  if (taken) throw new MemoryNoteExistsError(path);
+  if (await pathTaken(deps, actor, doc.scope, doc.botId, path, doc.id)) {
+    throw new MemoryNoteExistsError(path);
+  }
   const siblings = await deps.prisma.memoryDocument.findMany({
     where: { spaceId: actor.spaceId, scope: doc.scope, botId: doc.botId },
     select: { id: true, path: true, content: true, revision: true },
@@ -94,7 +115,6 @@ export async function renameNote(deps: Deps, actor: Actor, documentId: string, n
     data: { path },
   });
   for (const other of siblings) {
-    if (other.id === doc.id) continue;
     const content = rewriteRenamedLinks(other.content, siblings, doc.id, path);
     if (content === other.content) continue;
     try {
@@ -102,7 +122,7 @@ export async function renameNote(deps: Deps, actor: Actor, documentId: string, n
         {
           scope: doc.scope as Scope,
           botId: doc.botId ?? undefined,
-          path: other.path,
+          path: other.id === doc.id ? path : other.path,
           content,
           expectedRevision: other.revision,
           authorUserId: actor.userId,
@@ -134,6 +154,10 @@ export async function importNotes(
     const checked = normalizeMemoryPath(note.path);
     if (!checked.ok) {
       result.skipped.push({ path: note.path, reason: "invalid" });
+      continue;
+    }
+    if (await pathTaken(deps, actor, input.scope, botId, checked.path)) {
+      result.skipped.push({ path: checked.path, reason: "exists" });
       continue;
     }
     try {

@@ -140,17 +140,18 @@ describe("bot context cards", () => {
   it.each(["work", "memory"] as const)("shows a failed %s load", async (section) => {
     rpc.mockRejectedValue(new Error("Request failed"));
     await render("bot-a", section);
-    expect(container.textContent).toBe("Request failed");
+    expect(container.textContent).toContain("Request failed");
   });
 
-  it("hides empty work and placeholder-only memory", async () => {
+  it("hides empty work and a placeholder-only index, leaving the way to add notes", async () => {
     rpc.mockImplementation(async (method: string) =>
       method === "scratchpad/list" ? [] : [{ id: "memory-a", path: "MEMORY.md", content: "" }],
     );
     await render("bot-a", "work");
     expect(container.textContent).toBe("");
     await render("bot-a", "memory");
-    expect(container.textContent).toBe("");
+    expect(container.textContent).not.toContain("MEMORY.md");
+    expect(container.textContent).toContain("All notes");
   });
 
   it("ignores results from the previous bot", async () => {

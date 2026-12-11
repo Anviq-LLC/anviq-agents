@@ -1,7 +1,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { createApp } from "@anviq/api/app";
 import type { MemoryDocument, MemoryImportResult, MemoryRevisionEntry } from "@anviq/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BotIntroHarness } from "../discard-bot-intro.js";
@@ -137,6 +136,30 @@ describeNotes("memory notes", () => {
       path: "Daily/one.md",
     });
     expect(clash.status).toBe(409);
+    const caseClash = await raw(app, cookie, "memory/create", {
+      scope: "bot",
+      botId: bot.id,
+      path: "daily/ONE.md",
+    });
+    expect(caseClash.status).toBe(409);
+    expect(
+      (await raw(app, cookie, "memory/create", { scope: "bot", botId: bot.id, path: "x/.md" }))
+        .status,
+    ).toBe(400);
+    const selfLinked = await rpc<MemoryDocument>(app, cookie, "memory/create", {
+      scope: "bot",
+      botId: bot.id,
+      path: "Loop.md",
+      content: "Back to [[Loop]]",
+    });
+    await rpc(app, cookie, "memory/rename", { documentId: selfLinked.id, path: "Circle.md" });
+    const afterLoop = await rpc<MemoryDocument[]>(app, cookie, "memory/list", {
+      scope: "bot",
+      botId: bot.id,
+    });
+    expect(afterLoop.find((doc) => doc.id === selfLinked.id)?.content).toBe("Back to [[Circle]]");
+    const listedPaths = afterLoop.map((doc) => doc.path);
+    expect(listedPaths).toEqual([...listedPaths].sort());
 
     const imported = await rpc<MemoryImportResult>(app, cookie, "memory/importNotes", {
       scope: "bot",

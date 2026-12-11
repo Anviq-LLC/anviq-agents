@@ -164,3 +164,28 @@ describe("rewriteRenamedLinks", () => {
     );
   });
 });
+
+describe("note limits and names", () => {
+  it("refuses a name that is only an extension and an index that differs in case", () => {
+    expect(normalizeMemoryPath("folder/.md")).toEqual({ ok: false, problem: "unsafe" });
+    expect(normalizeMemoryPath("memory.md")).toEqual({ ok: false, problem: "reserved" });
+  });
+
+  it("leaves out a file the picker did not read, even though it has no text", () => {
+    const { notes, rejected } = prepareNoteImport([
+      { path: "big.md", content: "", unread: true },
+      { path: "ok.md", content: "Hi" },
+    ]);
+    expect(notes.map((note) => note.path)).toEqual(["ok.md"]);
+    expect(rejected).toEqual([{ path: "big.md", reason: "too-large" }]);
+  });
+
+  it("keeps labels away from the edge of the picture", () => {
+    const placed = layoutGraph(["a", "b", "c"], [], 300, 200);
+    for (const node of placed) {
+      expect(node.x).toBeGreaterThanOrEqual(36);
+      expect(node.x).toBeLessThanOrEqual(264);
+      expect(node.y).toBeGreaterThanOrEqual(24);
+    }
+  });
+});

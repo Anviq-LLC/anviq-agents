@@ -52,6 +52,7 @@ export function memoryRoutes(ctx: RouterContext) {
             ...(input.botId ? { botId: input.botId } : {}),
             ...(input.scope ? { scope: input.scope } : {}),
           },
+          orderBy: { path: "asc" },
         });
         return docs.map((doc) => ({
           id: doc.id,
