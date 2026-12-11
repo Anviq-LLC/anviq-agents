@@ -29,6 +29,9 @@ export function layoutGraph(
     const b = index.get(edge.to);
     return a === undefined || b === undefined ? [] : [[a, b] as const];
   });
+  // Labels sit above and centered on a dot, so the sides keep more room than the top.
+  const marginX = Math.min(48, width / 8);
+  const marginY = 24;
   const k = Math.sqrt((width * height) / count) * 0.6;
   let temperature = width / 8;
   const dx = new Float64Array(count);
@@ -65,12 +68,12 @@ export function layoutGraph(
     }
     for (let i = 0; i < count; i += 1) {
       // A gentle pull to the middle keeps unlinked notes on screen.
-      const gx = (dx[i] as number) + (width / 2 - (x[i] as number)) * 0.05;
-      const gy = (dy[i] as number) + (height / 2 - (y[i] as number)) * 0.05;
+      const gx = (dx[i] as number) + (width / 2 - (x[i] as number)) * 0.12;
+      const gy = (dy[i] as number) + (height / 2 - (y[i] as number)) * 0.12;
       const length = Math.max(Math.hypot(gx, gy), 0.01);
       const move = Math.min(length, temperature);
-      x[i] = Math.min(width - 12, Math.max(12, (x[i] as number) + (gx / length) * move));
-      y[i] = Math.min(height - 12, Math.max(12, (y[i] as number) + (gy / length) * move));
+      x[i] = Math.min(width - marginX, Math.max(marginX, (x[i] as number) + (gx / length) * move));
+      y[i] = Math.min(height - marginY, Math.max(marginY, (y[i] as number) + (gy / length) * move));
     }
     temperature *= 0.97;
   }

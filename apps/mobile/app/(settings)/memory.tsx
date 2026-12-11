@@ -192,7 +192,7 @@ export default function MemoryScreen() {
           <Text accessibilityRole="summary" style={styles.secondary}>
             {t`Notes imported: ${summary.created}`}
             {summary.existed ? ` ${t`Already there: ${summary.existed}`}` : ""}
-            {summary.left ? ` ${t`Not notes: ${summary.left}`}` : ""}
+            {summary.left ? ` ${t`Left out: ${summary.left}`}` : ""}
           </Text>
         ) : null}
         {create.error ? (

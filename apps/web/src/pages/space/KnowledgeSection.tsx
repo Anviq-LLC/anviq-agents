@@ -73,7 +73,7 @@ type MemoryChange =
   | { kind: "save"; doc: MemoryDocument; revision?: number }
   | { kind: "remove"; doc: MemoryDocument }
   | { kind: "download"; doc: MemoryDocument }
-  | { kind: "create"; path: string }
+  | { kind: "create"; path: string; content?: string }
   | { kind: "rename"; doc: MemoryDocument; path: string };
 
 const MemoryGraph = lazy(() => import("../memory/MemoryGraph"));
@@ -93,7 +93,10 @@ function MemoryDocumentList({
   const list = queries.memory.list.queryOptions({ input });
   // Bots write memory as they run, so every open refreshes behind the cached list.
   const listQuery = useQuery({ ...list, refetchOnMount: "always" });
-  const docs = listQuery.data ?? NO_DOCS;
+  const docs = useMemo(
+    () => [...(listQuery.data ?? NO_DOCS)].sort((a, b) => a.path.localeCompare(b.path)),
+    [listQuery.data],
+  );
   const loading = listQuery.isPending;
   const budgetInput = input.scope === "bot" && input.botId ? { botId: input.botId } : null;
   const budgetOptions = budgetInput
@@ -109,11 +112,14 @@ function MemoryDocumentList({
     : 0;
   const kb = Math.ceil(bytesLeftOut / 1024);
   const [showAll, setShowAll] = useState(false);
-  // Once shown, memory stays visible while the panel is open, even if emptied.
+  // Once shown, the index note stays listed while the panel is open, even if emptied.
   const [memoryShown, setMemoryShown] = useState(false);
-  const memoryVisible = memoryShown || docs.some((doc) => !isEmptyBotMemory(doc));
-  if (memoryVisible && !memoryShown) setMemoryShown(true);
+  const hasMemory = docs.some((doc) => !isEmptyBotMemory(doc));
+  if (hasMemory && !memoryShown) setMemoryShown(true);
   const [openId, setOpenId] = useState<string | null>(null);
+  // Typing in a note that is left for another one waits here until the person comes back.
+  const parked = useRef(new Map<string, { draft: string; baseline: string; revision?: number }>());
+  const openPath = useRef("");
   const [draft, setDraft] = useState("");
   const [baseline, setBaseline] = useState("");
   const [loadedRevision, setLoadedRevision] = useState<number | undefined>();
@@ -142,7 +148,11 @@ function MemoryDocumentList({
         return undefined;
       }
       if (action.kind === "create") {
-        const created = await rpc.memory.create({ ...input, path: action.path, content: "" });
+        const created = await rpc.memory.create({
+          ...input,
+          path: action.path,
+          content: action.content ?? "",
+        });
         await setDocs((current) => [...current, created]);
         return created;
       }
@@ -173,7 +183,10 @@ function MemoryDocumentList({
         openDoc(saved);
       } else if (action.kind === "rename" && saved) {
         setBaseline(saved.content === baseline ? saved.content : baseline);
-      } else if (action.kind !== "download") closeDoc();
+      } else if (action.kind !== "download") {
+        closeDoc();
+        if ("doc" in action) parked.current.delete(action.doc.id);
+      }
     },
     onFailed: async (failure, action) => {
       if (action.kind !== "save" || !isConflict(failure)) return;
@@ -201,13 +214,22 @@ function MemoryDocumentList({
 
   const graph = useMemo(() => buildMemoryGraph(docs), [docs]);
   const needle = query.trim().toLowerCase();
+  // A bot's empty index note is not worth a row.
+  const listed = compact && !memoryShown ? docs.filter((doc) => !isEmptyBotMemory(doc)) : docs;
   const matching = needle
-    ? docs.filter(
+    ? listed.filter(
         (doc) =>
           doc.path.toLowerCase().includes(needle) || doc.content.toLowerCase().includes(needle),
       )
-    : docs;
+    : listed;
 
+  const refusal = change.error instanceof ORPCError ? change.error.code : null;
+  const refusedName =
+    refusal === "MEMORY_NOTE_EXISTS"
+      ? t`A note with that name already exists`
+      : refusal === "MEMORY_PATH_INVALID"
+        ? t`That name cannot be used`
+        : null;
   const actionError =
     change.error && !(change.input?.kind === "save" && isConflict(change.error) && newer)
       ? change.input?.kind === "remove"
@@ -215,9 +237,9 @@ function MemoryDocumentList({
         : change.input?.kind === "save"
           ? t`Could not save`
           : change.input?.kind === "create"
-            ? t`Could not create the note`
+            ? (refusedName ?? t`Could not create the note`)
             : change.input?.kind === "rename"
-              ? t`Could not rename`
+              ? (refusedName ?? t`Could not rename`)
               : t`Could not load`
       : null;
   const error = actionError ?? (listQuery.isError ? t`Could not load` : null);
@@ -227,16 +249,27 @@ function MemoryDocumentList({
     return writeSaved(queryClient, list.queryKey, (current) => update(current ?? []));
   }
 
+  function parkOpenDraft() {
+    if (openId && openNow && editedHere) {
+      parked.current.set(openId, { draft, baseline, revision: loadedRevision });
+    }
+  }
+
   function openDoc(doc: MemoryDocument) {
-    setLoadedRevision(doc.revision);
+    parkOpenDraft();
+    const kept = parked.current.get(doc.id);
+    parked.current.delete(doc.id);
+    openPath.current = doc.path;
+    setLoadedRevision(kept ? kept.revision : doc.revision);
     setOpenId(doc.id);
-    setDraft(doc.content);
-    setBaseline(doc.content);
+    setDraft(kept ? kept.draft : doc.content);
+    setBaseline(kept ? kept.baseline : doc.content);
     change.reset();
     setConfirmingDelete(false);
   }
 
   function closeDoc() {
+    parkOpenDraft();
     setOpenId(null);
     setConfirmingDelete(false);
   }
@@ -251,8 +284,10 @@ function MemoryDocumentList({
     else setConfirmingDelete(true);
   }
 
-  if (compact && !memoryVisible && !error) return null;
-  const shown = compact && !showAll && !needle ? matching.slice(0, 5) : matching;
+  const limited = compact && !showAll && !needle ? matching.slice(0, 5) : matching;
+  // The note being read stays on screen even when it is past the first few or filtered out.
+  const shown = openNow && !limited.includes(openNow) ? [...limited, openNow] : limited;
+  const deletedElsewhere = openId !== null && !openNow && editedHere && !loading;
   return (
     <section className={compact ? "mt-6" : undefined}>
       {compact ? (
@@ -294,7 +329,15 @@ function MemoryDocumentList({
             <Button size="sm" type="submit" variant="secondary" disabled={busy || !creating.trim()}>
               <Trans>Create</Trans>
             </Button>
-            <Button size="sm" type="button" variant="ghost" onClick={() => setCreating(null)}>
+            <Button
+              size="sm"
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setCreating(null);
+                change.reset();
+              }}
+            >
               <Trans>Cancel</Trans>
             </Button>
           </form>
@@ -303,7 +346,7 @@ function MemoryDocumentList({
           <p role="status" className="pb-2 text-body-sm text-muted-foreground">
             {t`Notes imported: ${imported.created}`}
             {imported.existed ? ` ${t`Already there: ${imported.existed}`}` : ""}
-            {imported.left ? ` ${t`Not notes: ${imported.left}`}` : ""}
+            {imported.left ? ` ${t`Left out: ${imported.left}`}` : ""}
           </p>
         ) : null}
         {error ? <div className="pb-2 text-body-sm text-destructive">{error}</div> : null}
@@ -394,6 +437,21 @@ function MemoryDocumentList({
             </div>
           ))}
         </div>
+        {deletedElsewhere ? (
+          <div className="flex items-center gap-2 py-2 text-body-sm">
+            <span className="min-w-0 flex-1">
+              <Trans>This note was deleted by someone else. Your changes are still here.</Trans>
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => change.run({ kind: "create", path: openPath.current, content: draft })}
+            >
+              <Trans>Restore note</Trans>
+            </Button>
+          </div>
+        ) : null}
         {compact && matching.length > 5 && !showAll && !needle ? (
           <Button
             variant="ghost"

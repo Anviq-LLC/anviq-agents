@@ -51,7 +51,7 @@ describe("pickNoteFiles", () => {
     ]);
     expect(await pickNoteFiles()).toEqual([
       { path: "a.md", content: "Hello" },
-      { path: "pic.png", content: "" },
+      { path: "pic.png", content: "", unread: true },
     ]);
     expect(files.deleted).toEqual(["file:///a.md", "file:///pic.png"]);
   });
@@ -66,7 +66,10 @@ describe("pickNoteFiles", () => {
       }),
     );
     pick([{ uri: "file:///vault.zip", name: "vault.zip" }]);
-    expect(await pickNoteFiles()).toEqual([{ path: "Vault/People/Ana.md", content: "About Ana" }]);
+    const picked = await pickNoteFiles();
+    expect(picked).toContainEqual({ path: "Vault/People/Ana.md", content: "About Ana" });
+    expect(picked).toContainEqual({ path: "Vault/pic.png", content: "", unread: true });
+    expect(picked?.filter((file) => file.content)).toHaveLength(1);
   });
 
   it("returns null when the person cancels", async () => {

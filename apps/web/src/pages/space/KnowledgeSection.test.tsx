@@ -351,7 +351,8 @@ it("hides empty bot memory and limits long lists to five documents", async () =>
   try {
     memoryApi.list.mockReset().mockResolvedValueOnce([]);
     await show(root, <KnowledgeSection key="empty" botId="fixture" />);
-    expect(host.textContent).toBe("");
+    expect(host.querySelector("[data-testid=bot-knowledge-memory] textarea")).toBeNull();
+    expect(host.textContent).not.toContain(".md");
     memoryApi.list.mockResolvedValueOnce(
       Array.from({ length: 7 }, (_, i) => ({
         id: `doc-${i}`,
@@ -384,7 +385,6 @@ it.each([" \n", "# Fixture\n\n"])("hides empty memory: %j", async (content) => {
   const root = createRoot(host);
   try {
     await show(root, <KnowledgeSection botId="fixture" />);
-    expect(host.textContent).not.toContain("Memory");
     expect(host.textContent).not.toContain("MEMORY.md");
   } finally {
     await act(async () => root.unmount());
@@ -883,7 +883,7 @@ it("imports picked markdown files and says what it did", async () => {
     });
     expect(memory.host.textContent).toContain("Notes imported: 1");
     expect(memory.host.textContent).toContain("Already there: 1");
-    expect(memory.host.textContent).toContain("Not notes: 1");
+    expect(memory.host.textContent).toContain("Left out: 1");
   } finally {
     await memory.cleanup();
   }
@@ -908,6 +908,85 @@ it("draws the notes as a graph and opens one from it", async () => {
       ),
     );
     expect(memory.host.textContent).toContain("Beta body");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("opens a bot note that sits past the first five rows", async () => {
+  const docs = Array.from({ length: 7 }, (_, i) => note(`d${i}`, `notes/${i}.md`, `Body ${i}`));
+  const memory = await mountMemory(docs);
+  try {
+    expect(memory.host.textContent).not.toContain("notes/6.md");
+    await act(async () => memory.byLabel("Graph").click());
+    await vi.waitFor(() =>
+      expect(memory.host.querySelector('[data-testid="memory-graph"]')).not.toBeNull(),
+    );
+    await act(async () =>
+      (memory.byLabel("6") as unknown as SVGElement).dispatchEvent(
+        new MouseEvent("click", { bubbles: true }),
+      ),
+    );
+    expect(memory.host.textContent).toContain("Body 6");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("keeps unsaved typing when another note is opened and brings it back", async () => {
+  const memory = await mountMemory([
+    note("a", "notes/a.md", "Alpha"),
+    note("b", "notes/b.md", "Beta"),
+  ]);
+  try {
+    await act(async () => memory.button("notes/a.md").click());
+    await act(async () => memory.button("Edit").click());
+    await act(async () => setValue(memory.byLabel("notes/a.md") as HTMLTextAreaElement, "Alpha!!"));
+    await act(async () => memory.button("notes/b.md").click());
+    expect(memory.host.textContent).toContain("Beta");
+    await act(async () => memory.button("notes/a.md").click());
+    expect((memory.byLabel("notes/a.md") as HTMLTextAreaElement).value).toBe("Alpha!!");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("says why a note name was refused and clears that on cancel", async () => {
+  const memory = await mountMemory([note("a", "notes/a.md", "Alpha")]);
+  try {
+    memoryApi.create.mockRejectedValue(
+      new ORPCError("MEMORY_NOTE_EXISTS", { message: "notes/a.md already exists." }),
+    );
+    await act(async () => memory.byLabel("New note").click());
+    await act(async () => setValue(memory.byLabel("Note name") as HTMLInputElement, "notes/a"));
+    await act(async () => memory.button("Create").click());
+    await settle();
+    expect(memory.host.textContent).toContain("A note with that name already exists");
+    await act(async () => memory.button("Cancel").click());
+    expect(memory.host.textContent).not.toContain("A note with that name already exists");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("counts a folder file that is too large as left out instead of importing it empty", async () => {
+  const memory = await mountMemory([note("memory", "notes/plan.md", "Saved")]);
+  try {
+    memoryApi.importNotes.mockResolvedValue({ created: 1, skipped: [] } as never);
+    const input = memory.host.querySelector<HTMLInputElement>(
+      '[data-testid="memory-import-folder"]',
+    )!;
+    const huge = new File(["x"], "huge.md");
+    Object.defineProperty(huge, "size", { value: 300 * 1024 });
+    Object.defineProperty(input, "files", { value: [new File(["Hello"], "a.md"), huge] });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    await settle();
+    expect(memoryApi.importNotes).toHaveBeenCalledWith({
+      scope: "bot",
+      botId: "fixture",
+      notes: [{ path: "a.md", content: "Hello" }],
+    });
+    expect(memory.host.textContent).toContain("Left out: 1");
   } finally {
     await memory.cleanup();
   }

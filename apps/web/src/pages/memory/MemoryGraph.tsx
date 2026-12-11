@@ -3,8 +3,9 @@ import { buildMemoryGraph, GRAPH_MAX_NODES, layoutGraph } from "@anviq/contracts
 import { useLingui } from "@lingui/react/macro";
 import { useMemo } from "react";
 
-const WIDTH = 640;
-const HEIGHT = 420;
+// About a phone's width, so labels keep their size when the panel is narrow.
+const WIDTH = 360;
+const HEIGHT = 320;
 
 /** Every note as a dot and every link as a line; a click opens the note. */
 export default function MemoryGraph({
@@ -89,7 +90,7 @@ export default function MemoryGraph({
               // off-scale: graph labels sit between nodes and must stay small
               className="fill-foreground text-[10px]"
             >
-              {node.title.length > 22 ? `${node.title.slice(0, 21)}…` : node.title}
+              {node.title.length > 18 ? `${node.title.slice(0, 17)}…` : node.title}
             </text>
           </g>
         );

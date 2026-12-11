@@ -53,7 +53,7 @@ export function MemoryNotePanel({
   onSaveMine: () => void;
 }) {
   const { t } = useLingui();
-  const [editing, setEditing] = useState(doc.content === "");
+  const [editing, setEditing] = useState(doc.content === "" || draft !== doc.content);
   const [showHistory, setShowHistory] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const dirty = draft !== doc.content;

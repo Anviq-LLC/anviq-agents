@@ -18,6 +18,7 @@ import {
   MemoryImportResultSchema,
   MemoryRenameInput,
   MemoryRevisionEntrySchema,
+  NoteContent,
 } from "../memory/memory-api.js";
 import { MemoryProviderDescriptorSchema } from "../models/provider-settings.js";
 import { botId } from "../rpc/inputs.js";
@@ -134,7 +135,7 @@ export const botsRpc = {
       .input(
         z.object({
           documentId: Id,
-          content: z.string(),
+          content: NoteContent,
           expectedRevision: z.number().int().positive().optional(),
         }),
       )
