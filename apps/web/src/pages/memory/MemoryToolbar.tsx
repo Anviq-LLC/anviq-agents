@@ -27,6 +27,7 @@ export function MemoryToolbar({
   target,
   stale,
   onImported,
+  readOnly = false,
 }: {
   query: string;
   onQuery: (query: string) => void;
@@ -36,6 +37,8 @@ export function MemoryToolbar({
   target: { scope: "bot" | "user"; botId?: string };
   stale: readonly (readonly unknown[])[];
   onImported: (summary: ImportSummary) => void;
+  /** Notes of several owners together can be read and edited, but a new one needs an owner. */
+  readOnly?: boolean;
 }) {
   const { t } = useLingui();
   const folder = useRef<HTMLInputElement>(null);
@@ -96,25 +99,29 @@ export function MemoryToolbar({
           placeholder={t`Search notes`}
         />
       </div>
-      {iconButton(t`New note`, onNew, <Plus className="size-4" />)}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={t`Import notes`}
-          disabled={importer.pending}
-          render={<Button variant="ghost" size="icon-sm" />}
-        >
-          <Upload className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => folder.current?.click()}>
-            {t`Folder of notes`}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => loose.current?.click()}>
-            {t`Zip or markdown files`}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {iconButton(t`Graph`, onToggleGraph, <Network className="size-4" />, graphOpen)}
+      {readOnly ? null : iconButton(t`New note`, onNew, <Plus className="size-4" />)}
+      {readOnly ? null : (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={t`Import notes`}
+            disabled={importer.pending}
+            render={<Button variant="ghost" size="icon-sm" />}
+          >
+            <Upload className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => folder.current?.click()}>
+              {t`Folder of notes`}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => loose.current?.click()}>
+              {t`Zip or markdown files`}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {readOnly
+        ? null
+        : iconButton(t`Graph`, onToggleGraph, <Network className="size-4" />, graphOpen)}
       <input
         ref={folder}
         type="file"
