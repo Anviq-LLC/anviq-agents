@@ -114,6 +114,7 @@ export async function createRunContext(
     pageBrowserAllowed,
     replyMode,
     sourceMessage,
+    userComputerDeviceId,
     userComputerOwnerId,
     voiceCall,
   } = parts.capabilities;
@@ -208,6 +209,7 @@ export async function createRunContext(
       callClientNonce: callClientNonceForRun,
       peerMessage,
       userComputerOwner: userComputerOwnerId,
+      userComputerDeviceId,
     },
     computer: {
       stored: storedComputer,

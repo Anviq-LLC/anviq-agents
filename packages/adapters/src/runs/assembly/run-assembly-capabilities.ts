@@ -12,7 +12,7 @@ import {
   nonOwnerChatPrivacyBlock,
 } from "@anviq/core";
 import { availableInSpace, parseComputerMode } from "@anviq/db";
-import { getLogger } from "@anviq/logging";
+import { bestEffort, getLogger } from "@anviq/logging";
 import { createApprovedEffectReplayQueue } from "../../approvals/approval-effect.js";
 import { loadGroupContext } from "../../bots/group-handoff.js";
 import { USER_CLOUD_AGENT_KEY_PREFIX } from "../../cloud-agents/cloud-agent-factory.js";
@@ -563,31 +563,47 @@ export async function resolveRunCapabilities(
     run.trigger !== "bot_message" &&
     !conversationThread.groupId &&
     !nonOwnerChatRun;
-  const userComputerOwnerId = userComputerOwner({
-    trigger: conversationRun.trigger,
-    sourceRole: (origin?.sourceMessage ?? sourceMessage)?.role,
-    messagingChannelRun: nonOwnerChatRun,
-    runUserId: run.userId,
-    botUserId: bot.userId,
-  });
+  const selectedDeviceId = conversationThread.computerDeviceId ?? null;
+  const userComputerOwnerId =
+    selectedDeviceId !== null
+      ? userComputerOwner({
+          trigger: conversationRun.trigger,
+          sourceRole: (origin?.sourceMessage ?? sourceMessage)?.role,
+          messagingChannelRun: nonOwnerChatRun,
+          groupThread: Boolean(conversationThread.groupId),
+          runUserId: run.userId,
+          botUserId: bot.userId,
+        })
+      : undefined;
   let userComputer: UserComputerState;
+  let userComputerDeviceId: string | undefined;
+  let userComputerFailure: string | undefined;
   let userComputerShell = false;
   let userComputerScreen = false;
-  if (
-    userComputerOwnerId &&
-    deps.userDevices &&
-    !disabledBuiltinTools.has(USER_COMPUTER_SHELL_TOOL)
-  ) {
-    const device = await deps.userDevices.connected(userComputerOwnerId).catch(() => null);
-    if (device) {
-      userComputer = "connected";
-      userComputerShell = !device.screenOnly;
-      // The macOS and Windows desktops fetch a screen driver; Linux has none yet.
-      const computers = await deps.userDevices.list(userComputerOwnerId);
-      userComputerScreen = [device, ...computers.filter((computer) => computer.connected)].some(
-        (computer) => computer.platform === "darwin" || computer.platform === "win32",
+  if (selectedDeviceId !== null && userComputerOwnerId) {
+    if (!deps.userDevices || disabledBuiltinTools.has(USER_COMPUTER_SHELL_TOOL)) {
+      userComputerFailure =
+        "The computer selected for this chat is unavailable. Switch back to Hosted computer.";
+    } else {
+      const device = await bestEffort(
+        "check selected user computer",
+        deps.userDevices.connected(userComputerOwnerId, selectedDeviceId),
       );
-    } else userComputer = "offline";
+      if (device) {
+        userComputer = "connected";
+        userComputerDeviceId = device.deviceId;
+        userComputerShell = !device.screenOnly;
+        // The macOS and Windows desktops fetch a screen driver; Linux has none yet.
+        userComputerScreen = device.platform === "darwin" || device.platform === "win32";
+      } else {
+        const listed =
+          (await bestEffort("list user devices", deps.userDevices.list(userComputerOwnerId))) ?? [];
+        const known = listed.find((entry) => entry.deviceId === selectedDeviceId);
+        userComputerFailure = known
+          ? `The computer selected for this chat (${known.name}) is offline. Open the Anviq Agents desktop app on it, or switch back to Hosted computer.`
+          : "The computer selected for this chat is no longer connected to your account. Choose another computer or switch back to Hosted computer.";
+      }
+    }
   }
   const cloudAgent = await cloudAgentPromise;
   // Revocation blocks new instructions, but existing owned agents still need cleanup.
@@ -630,6 +646,8 @@ export async function resolveRunCapabilities(
     emailInbox,
     userComputerOwnerId,
     userComputer,
+    userComputerDeviceId,
+    userComputerFailure,
     userComputerShell,
     userComputerScreen,
     cloudAgent,

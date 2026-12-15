@@ -38,6 +38,12 @@ const FEATURES = {
     "apps/api/src/cli/seed-demo-scenario.ts": ["loadScenario"],
     "infra/preview/start.sh": ["DEMO_SCENARIO"],
   },
+  "choose computer per chat": {
+    "packages/core/src/composer/composer-computer.ts": ["buildChatComputerState"],
+    "apps/api/src/threads/thread-computer.ts": ["setThreadComputer"],
+    "apps/web/src/pages/shell/composer/composer-computer-picker.tsx": ["ComposerComputerPicker"],
+    "apps/mobile/components/composer/composer-computer-chip.tsx": ["ComputerChip"],
+  },
 };
 
 for (const [feature, files] of Object.entries(FEATURES)) {

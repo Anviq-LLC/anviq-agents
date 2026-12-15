@@ -3,7 +3,11 @@ import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.j
 import { recentMeetingContext } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
-import { mayOpenModelStream, requeueComputerRun } from "../lifecycle/run-lifecycle.js";
+import {
+  failRunBeforeTurn,
+  mayOpenModelStream,
+  requeueComputerRun,
+} from "../lifecycle/run-lifecycle.js";
 import { takeoverCheckpointOf } from "../turn/takeover-resume.js";
 import {
   loadComputerInstructions,
@@ -36,6 +40,16 @@ export async function assembleRunTurn(services: RunExecutorServices, hold: RunHo
     model,
     computer,
   });
+  if (capabilities.userComputerFailure) {
+    await failRunBeforeTurn(
+      hold.deps,
+      hold.run,
+      records.bot.name,
+      { attemptId: hold.attempt.id, workerId: hold.workerId, fence: hold.fence },
+      capabilities.userComputerFailure,
+    );
+    return;
+  }
   const meetingChat = isMeetingChat(hold.run, records.thread, capabilities.sourceMessage);
   const meetings = meetingChat
     ? ((await bestEffort(

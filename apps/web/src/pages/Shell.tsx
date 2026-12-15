@@ -90,6 +90,7 @@ import { useReadAloud } from "./shell/chat/use-read-aloud";
 import { useThreadState } from "./shell/chat/use-thread-state";
 import { useThreadSync } from "./shell/chat/use-thread-sync";
 import { Composer } from "./shell/composer/composer";
+import { ComposerComputerPicker } from "./shell/composer/composer-computer-picker";
 import { ComposerModelPicker } from "./shell/composer/composer-model-picker";
 import { useComposerActions } from "./shell/composer/use-composer-actions";
 import { useComposerMentions } from "./shell/composer/use-composer-mentions";
@@ -1239,6 +1240,22 @@ function SpaceShell() {
                     onSaved={(updated) =>
                       setBots((current) =>
                         current.map((bot) => (bot.id === updated.id ? updated : bot)),
+                      )
+                    }
+                  />
+                ) : undefined
+              }
+              computerPicker={
+                active && !inGroup && activeSnapshot?.canChooseComputer ? (
+                  <ComposerComputerPicker
+                    botId={active.id}
+                    computerDeviceId={activeSnapshot.computerDeviceId ?? null}
+                    disabled={Boolean(recordingSkill)}
+                    onSaved={(computerDeviceId) =>
+                      thread.updateSnapshot((current) =>
+                        current && current.botId === active.id
+                          ? { ...current, computerDeviceId }
+                          : current,
                       )
                     }
                   />

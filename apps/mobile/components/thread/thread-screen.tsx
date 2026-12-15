@@ -25,6 +25,7 @@ import { mobileTokens } from "../../lib/appearance/appearance";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { CallKeyboardContext } from "../../lib/calls/call-keyboard-context";
 import { useCallSession } from "../../lib/calls/call-session";
+import { useComposerComputer } from "../../lib/composer/composer-computer";
 import { composerDraftScope } from "../../lib/composer/composer-draft";
 import { useComposerModel } from "../../lib/composer/composer-model";
 import { useUiLocale } from "../../lib/i18n/i18n";
@@ -268,6 +269,17 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
   // Until the chat's own roster arrives, the bot as the inbox last loaded it.
   const inboxBot = useInboxBot(botId);
   const composerModel = useComposerModel(inGroup ? undefined : botId);
+  const composerComputer = useComposerComputer({
+    botId: inGroup ? undefined : botId,
+    enabled: !inGroup && !readOnly && Boolean(snap?.canChooseComputer),
+    computerDeviceId: snap?.computerDeviceId ?? null,
+    onSaved: (computerDeviceId) => {
+      const current = history.snapRef.current;
+      if (current && current.botId === botId) {
+        history.commitSnap({ ...current, computerDeviceId });
+      }
+    },
+  });
   const titleBot = currentBot ?? inboxBot;
   // Without a name yet (a notification can leave it out), the title shows a placeholder.
   const titleName = currentBot?.name ?? name ?? inboxBot?.name;
@@ -692,6 +704,7 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
               onSlashAction={composer.runSlashAction}
               onEmptied={composer.composerEmptied}
               model={composerModel}
+              computer={composerComputer}
             />
           </ThreadComposerDock>
         </View>

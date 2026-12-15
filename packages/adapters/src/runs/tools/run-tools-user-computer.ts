@@ -51,11 +51,13 @@ export function userComputerOwner(input: {
   trigger: string;
   sourceRole: string | undefined;
   messagingChannelRun: boolean;
+  groupThread?: boolean;
   runUserId: string;
   botUserId: string;
 }): string | undefined {
   if (input.trigger !== "user" && input.trigger !== "follow_up") return undefined;
-  if (input.sourceRole !== "user" || input.messagingChannelRun) return undefined;
+  if (input.sourceRole !== "user" || input.messagingChannelRun || input.groupThread)
+    return undefined;
   return input.runUserId === input.botUserId ? input.runUserId : undefined;
 }
 
@@ -145,8 +147,11 @@ async function lastValue<T>(values: AsyncIterable<T>): Promise<T> {
 async function connectedUserComputer(ctx: RunContext, computerId?: string) {
   const owner = ctx.source.userComputerOwner;
   const devices = ctx.deps.userDevices;
+  const pinnedId = ctx.source.userComputerDeviceId;
+  if (pinnedId && computerId !== undefined && computerId !== pinnedId) return undefined;
+  const targetId = pinnedId ?? computerId;
   const device =
-    owner && devices ? await devices.connected(owner, computerId).catch(() => null) : null;
+    owner && devices ? await devices.connected(owner, targetId).catch(() => null) : null;
   return owner && devices && device ? { owner, devices, deviceId: device.deviceId } : undefined;
 }
 
@@ -164,12 +169,13 @@ export async function userComputerList(ctx: RunContext, call: ToolCall) {
   const owner = ctx.source.userComputerOwner;
   const devices = ctx.deps.userDevices;
   if (!owner || !devices) return call.finish({ error: USER_COMPUTER_UNAVAILABLE });
+  const pinnedId = ctx.source.userComputerDeviceId;
   const computers = (await devices.list(owner))
-    .filter((device) => device.connected)
+    .filter((device) => device.connected && (!pinnedId || device.deviceId === pinnedId))
     .map((device) => ({
       computerId: device.deviceId,
       name: device.name,
-      bound: device.bound === true,
+      bound: pinnedId ? device.deviceId === pinnedId : device.bound === true,
     }));
   return call.finish({ computers });
 }

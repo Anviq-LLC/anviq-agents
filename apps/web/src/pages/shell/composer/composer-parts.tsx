@@ -205,6 +205,7 @@ export function ComposerActions({
   stopDisabled,
   sendColors,
   modelPicker,
+  computerPicker,
   onSend,
   onStop,
 }: {
@@ -220,6 +221,7 @@ export function ComposerActions({
   /** The bot's color, as your messages to it wear it; the send button matches them. */
   sendColors?: { background: string; foreground: string };
   modelPicker?: ReactNode;
+  computerPicker?: ReactNode;
   onSend: () => void;
   onStop: () => void;
 }) {
@@ -240,6 +242,7 @@ export function ComposerActions({
         expanded ? "row-start-2" : ""
       }`}
     >
+      {talk.recording?.locked ? null : computerPicker}
       {talk.recording?.locked ? null : modelPicker}
       {talk.recording?.locked ? (
         <HoldToTalkControls talk={talk} />

@@ -28,7 +28,7 @@ export async function threadSnapshot(
     const core = await deps.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM threads WHERE id = ${target.threadId} FOR SHARE`;
-        const [messagePage, last, activeRuns, busyOrFailed, shared, computer, work] =
+        const [messagePage, last, activeRuns, busyOrFailed, shared, computer, work, threadRow] =
           await Promise.all([
             loadMessagePage(tx, target.threadId, undefined, THREAD_MESSAGE_PAGE_SIZE),
             tx.event.findFirst({
@@ -78,6 +78,10 @@ export async function threadSnapshot(
               computerId,
               botId: target.botId,
               botName: target.bot.name,
+            }),
+            tx.thread.findUnique({
+              where: { id: target.threadId },
+              select: { computerDeviceId: true },
             }),
           ]);
         const run = pickPrimaryPrivateActiveRun(activeRuns) ?? busyOrFailed;
@@ -129,6 +133,7 @@ export async function threadSnapshot(
           shared,
           computer,
           work,
+          computerDeviceId: threadRow?.computerDeviceId ?? null,
         };
       },
       { timeout: 15_000, maxWait: 5_000 },
@@ -142,6 +147,8 @@ export async function threadSnapshot(
       run: core.run ? mapRun(core.run) : null,
       activeRuns: core.activeRuns.map(mapRun),
       computer: toComputerStatus(target.botId, core.computer, core.work, core.shared, viewerId),
+      computerDeviceId: core.computerDeviceId,
+      canChooseComputer: target.bot.userId === viewerId,
     };
   }
 
