@@ -147,7 +147,9 @@ async function connectedUserComputer(ctx: RunContext, computerId?: string) {
   const devices = ctx.deps.userDevices;
   const device =
     owner && devices ? await devices.connected(owner, computerId).catch(() => null) : null;
-  return owner && devices && device ? { owner, devices, deviceId: device.deviceId } : undefined;
+  return owner && devices && device
+    ? { owner, devices, deviceId: device.deviceId, screenOnly: device.screenOnly === true }
+    : undefined;
 }
 
 const TARGET_UNAVAILABLE =
@@ -170,6 +172,7 @@ export async function userComputerList(ctx: RunContext, call: ToolCall) {
       computerId: device.deviceId,
       name: device.name,
       bound: device.bound === true,
+      ...(device.screenOnly ? { screenOnly: true } : {}),
     }));
   return call.finish({ computers });
 }
@@ -179,7 +182,7 @@ export async function userComputerShell(ctx: RunContext, call: ToolCall) {
   const target = requestedComputer(call.args);
   if (target.error) return call.finish({ error: target.error });
   const connected = await connectedUserComputer(ctx, target.computerId);
-  if (!connected)
+  if (!connected || connected.screenOnly)
     return call.finish({
       error: target.computerId ? TARGET_UNAVAILABLE : USER_COMPUTER_UNAVAILABLE,
     });
@@ -267,7 +270,7 @@ async function userComputerScreen(ctx: RunContext, call: ToolCall, request: Scre
   const target = requestedComputer(call.args);
   if (target.error) return call.finish({ error: target.error });
   const connected = await connectedUserComputer(ctx, target.computerId);
-  if (!connected)
+  if (!connected || connected.screenOnly)
     return call.finish({
       error: target.computerId ? TARGET_UNAVAILABLE : USER_COMPUTER_UNAVAILABLE,
     });

@@ -29,6 +29,7 @@ export const userDeviceListSchema = z.object({
       platform: z.string().optional(),
       connected: z.boolean(),
       bound: z.boolean().optional(),
+      screenOnly: z.boolean().optional(),
     }),
   ),
 });
