@@ -1,7 +1,13 @@
 import type { AgentSkill, AgentSkillCatalogEntry, MemoryDocument } from "@anviq/contracts";
-import { buildMemoryGraph, isEmptyBotMemory } from "@anviq/contracts";
+import {
+  buildMemoryGraph,
+  buildNoteTree,
+  buildOwnerTree,
+  isEmptyBotMemory,
+  MEMORY_NOTE_MAX_BYTES,
+} from "@anviq/contracts";
 import { fetchFresh, writeSaved } from "@anviq/core/query";
-import { Badge, Button, SectionHeading, Skeleton, Textarea } from "@anviq/ui-web";
+import { Badge, Button, OptionSelect, SectionHeading, Skeleton, Textarea } from "@anviq/ui-web";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@anviq/ui-web/components/ui/tooltip";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ORPCError } from "@orpc/client";
@@ -47,6 +53,26 @@ export function KnowledgeSection({ botId }: { botId: string }) {
 
 /** The space's shared memory documents, mounted in the Memory settings overlay. */
 export function SpaceMemorySection() {
+  const { t } = useLingui();
+  const queries = useSpaceQueries();
+  const botsQuery = useQuery(queries.bots.list.queryOptions());
+  const bots = useMemo(
+    () => (botsQuery.data ?? []).filter((bot) => !bot.archivedAt),
+    [botsQuery.data],
+  );
+  const [owner, setOwner] = useState("shared");
+  const options = [
+    { value: "shared", label: t`Shared notes` },
+    ...bots.map((bot) => ({ value: bot.id, label: bot.name })),
+    { value: "all", label: t`Everything` },
+  ];
+  const input =
+    owner === "shared"
+      ? ({ scope: "user" } as const)
+      : owner === "all"
+        ? ({} as const)
+        : ({ scope: "bot", botId: owner } as const);
+  const botNames = useMemo(() => new Map(bots.map((bot) => [bot.id, bot.name])), [bots]);
   return (
     <section
       className="rounded-xl border border-border px-4 py-4"
@@ -58,11 +84,43 @@ export function SpaceMemorySection() {
       <p className="mt-1 text-body-sm text-muted-foreground">
         <Trans>Every bot in this space reads these notes and keeps them up to date.</Trans>
       </p>
+      {bots.length ? (
+        <div className="mt-3">
+          <OptionSelect
+            aria-label={t`Whose notes`}
+            value={options.some((option) => option.value === owner) ? owner : "shared"}
+            options={options}
+            onValueChange={setOwner}
+          />
+        </div>
+      ) : null}
       <div className="mt-3">
-        <MemoryDocumentList input={{ scope: "user" }} testId="space-memory-list" />
+        <MemoryDocumentList
+          key={owner}
+          input={input}
+          testId="space-memory-list"
+          ownerNames={botNames}
+        />
       </div>
     </section>
   );
+}
+
+type ListRow =
+  | { kind: "folder"; key: string; name: string; depth: number }
+  | { kind: "note"; doc: MemoryDocument; name: string; depth: number };
+
+const flatRows = (docs: readonly MemoryDocument[]): ListRow[] =>
+  docs.map((doc) => ({ kind: "note", doc, name: doc.path, depth: 0 }));
+
+/** Folders as headings; with several owners, each owner's notes sit under their own heading. */
+function treeRows(
+  docs: readonly MemoryDocument[],
+  byOwner: boolean,
+  ownerNames: ReadonlyMap<string, string> | undefined,
+  sharedName: string,
+): ListRow[] {
+  return byOwner ? buildOwnerTree(docs, ownerNames ?? new Map(), sharedName) : buildNoteTree(docs);
 }
 
 function isConflict(error: unknown): boolean {
@@ -82,10 +140,13 @@ function MemoryDocumentList({
   input,
   testId,
   compact = false,
+  ownerNames,
 }: {
-  input: { botId?: string; scope: "bot" | "user" };
+  input: { botId?: string; scope?: "bot" | "user" };
   testId: string;
   compact?: boolean;
+  /** Bot names by id, to head each owner's notes when several owners are listed together. */
+  ownerNames?: ReadonlyMap<string, string>;
 }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
@@ -98,6 +159,8 @@ function MemoryDocumentList({
     [listQuery.data],
   );
   const loading = listQuery.isPending;
+  const all = input.scope === undefined;
+  const ownerInput = { scope: input.scope ?? "user", botId: input.botId };
   const budgetInput = input.scope === "bot" && input.botId ? { botId: input.botId } : null;
   const budgetOptions = budgetInput
     ? queries.memory.budget.queryOptions({ input: budgetInput })
@@ -149,7 +212,7 @@ function MemoryDocumentList({
       }
       if (action.kind === "create") {
         const created = await rpc.memory.create({
-          ...input,
+          ...ownerInput,
           path: action.path,
           content: action.content ?? "",
         });
@@ -212,7 +275,16 @@ function MemoryDocumentList({
   }, [behind, draft, baseline]);
   const newer = behind && editedHere ? behind : undefined;
 
-  const graph = useMemo(() => buildMemoryGraph(docs), [docs]);
+  // Links only mean something among one owner's notes, so a note in a mixed list sees just its own.
+  const openOwner = docs.find((doc) => doc.id === openId);
+  const ownerDocs = useMemo(
+    () =>
+      all && openOwner
+        ? docs.filter((doc) => doc.scope === openOwner.scope && doc.botId === openOwner.botId)
+        : docs,
+    [all, docs, openOwner],
+  );
+  const graph = useMemo(() => buildMemoryGraph(ownerDocs), [ownerDocs]);
   const needle = query.trim().toLowerCase();
   // A bot's empty index note is not worth a row.
   const listed = compact && !memoryShown ? docs.filter((doc) => !isEmptyBotMemory(doc)) : docs;
@@ -235,7 +307,9 @@ function MemoryDocumentList({
       ? change.input?.kind === "remove"
         ? t`Could not remove`
         : change.input?.kind === "save"
-          ? t`Could not save`
+          ? new TextEncoder().encode(draft).length > MEMORY_NOTE_MAX_BYTES
+            ? t`This note is over 256 KB. Shorten it to save.`
+            : t`Could not save`
           : change.input?.kind === "create"
             ? (refusedName ?? t`Could not create the note`)
             : change.input?.kind === "rename"
@@ -287,6 +361,7 @@ function MemoryDocumentList({
   const limited = compact && !showAll && !needle ? matching.slice(0, 5) : matching;
   // The note being read stays on screen even when it is past the first few or filtered out.
   const shown = openNow && !limited.includes(openNow) ? [...limited, openNow] : limited;
+  const rows = compact ? flatRows(shown) : treeRows(shown, all, ownerNames, t`Shared notes`);
   const deletedElsewhere = openId !== null && !openNow && editedHere && !loading;
   return (
     <section className={compact ? "mt-6" : undefined}>
@@ -302,7 +377,8 @@ function MemoryDocumentList({
           graphOpen={graphOpen}
           onToggleGraph={() => setGraphOpen((open) => !open)}
           onNew={() => setCreating("")}
-          target={input}
+          target={ownerInput}
+          readOnly={all}
           stale={importStale}
           onImported={setImported}
         />
@@ -369,73 +445,89 @@ function MemoryDocumentList({
           </div>
         ) : null}
         <div>
-          {shown.map((doc) => (
-            <div key={doc.id} className="border-b border-border last:border-0">
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => (openId === doc.id ? closeDoc() : openDoc(doc))}
-                  className="-ms-2 h-auto min-w-0 flex-1 justify-start whitespace-normal px-2 py-2.5 text-start"
-                >
-                  <span
-                    className="min-w-0 truncate text-body font-normal text-foreground"
-                    dir="auto"
-                  >
-                    {doc.path}
-                  </span>
-                </Button>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={<Button variant="ghost" size="icon-sm" />}
-                    aria-label={t`Download`}
-                    disabled={busy}
-                    onClick={() => change.run({ kind: "download", doc })}
-                  >
-                    <Download className="size-4" />
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <Trans>Download</Trans>
-                  </TooltipContent>
-                </Tooltip>
+          {rows.map((row) =>
+            row.kind !== "note" ? (
+              <div
+                key={row.key}
+                className="pb-1 pt-3 text-body-sm font-medium text-muted-foreground"
+                style={{ paddingInlineStart: row.depth * 16 }}
+                dir="auto"
+              >
+                {row.name}
               </div>
-              {openId === doc.id && openNow ? (
-                <MemoryNotePanel
-                  doc={{ ...openNow, content: baseline }}
-                  docs={docs}
-                  draft={draft}
-                  onDraft={setDraft}
-                  busy={busy}
-                  newer={newer}
-                  backlinks={(graph.backlinks.get(doc.id) ?? []).flatMap((id) =>
-                    docs.filter((entry) => entry.id === id),
-                  )}
-                  confirmingDelete={confirmingDelete}
-                  onSave={() => change.run({ kind: "save", doc: openNow })}
-                  onClose={closeDoc}
-                  onDelete={() => remove(openNow)}
-                  onOpenNote={openNote}
-                  onRename={(path) =>
-                    change.run({
-                      kind: "rename",
-                      doc: openNow,
-                      path: /\.md$/i.test(path.trim()) ? path.trim() : `${path.trim()}.md`,
-                    })
-                  }
-                  onUseNewer={() => {
-                    if (!behind) return;
-                    setLoadedRevision(behind.revision);
-                    setBaseline(behind.content);
-                    setDraft(behind.content);
-                  }}
-                  onSaveMine={() =>
-                    behind && change.run({ kind: "save", doc: openNow, revision: behind.revision })
-                  }
-                />
-              ) : null}
-            </div>
-          ))}
+            ) : (
+              <div
+                key={row.doc.id}
+                className="border-b border-border last:border-0"
+                style={{ paddingInlineStart: row.depth * 16 }}
+              >
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => (openId === row.doc.id ? closeDoc() : openDoc(row.doc))}
+                    className="-ms-2 h-auto min-w-0 flex-1 justify-start whitespace-normal px-2 py-2.5 text-start"
+                  >
+                    <span
+                      className="min-w-0 truncate text-body font-normal text-foreground"
+                      dir="auto"
+                    >
+                      {compact ? row.doc.path : row.name}
+                    </span>
+                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={<Button variant="ghost" size="icon-sm" />}
+                      aria-label={t`Download`}
+                      disabled={busy}
+                      onClick={() => change.run({ kind: "download", doc: row.doc })}
+                    >
+                      <Download className="size-4" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <Trans>Download</Trans>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+                {openId === row.doc.id && openNow ? (
+                  <MemoryNotePanel
+                    doc={{ ...openNow, content: baseline }}
+                    docs={ownerDocs}
+                    draft={draft}
+                    onDraft={setDraft}
+                    busy={busy}
+                    newer={newer}
+                    backlinks={(graph.backlinks.get(row.doc.id) ?? []).flatMap((id) =>
+                      ownerDocs.filter((entry) => entry.id === id),
+                    )}
+                    confirmingDelete={confirmingDelete}
+                    onSave={() => change.run({ kind: "save", doc: openNow })}
+                    onClose={closeDoc}
+                    onDelete={() => remove(openNow)}
+                    onOpenNote={openNote}
+                    onRename={(path) =>
+                      change.run({
+                        kind: "rename",
+                        doc: openNow,
+                        path: /\.md$/i.test(path.trim()) ? path.trim() : `${path.trim()}.md`,
+                      })
+                    }
+                    onUseNewer={() => {
+                      if (!behind) return;
+                      setLoadedRevision(behind.revision);
+                      setBaseline(behind.content);
+                      setDraft(behind.content);
+                    }}
+                    onSaveMine={() =>
+                      behind &&
+                      change.run({ kind: "save", doc: openNow, revision: behind.revision })
+                    }
+                  />
+                ) : null}
+              </div>
+            ),
+          )}
         </div>
         {deletedElsewhere ? (
           <div className="flex items-center gap-2 py-2 text-body-sm">

@@ -4,6 +4,7 @@ import {
   buildMemoryGraph,
   isDeletableMemoryDocument,
   linkWikilinks,
+  MEMORY_NOTE_MAX_BYTES,
   noteTitle,
   splitFrontmatter,
 } from "@anviq/contracts";
@@ -160,7 +161,9 @@ export default function MemoryNoteScreen() {
   const error = loadFailed
     ? errorText(listQuery.error, t`Could not load memory`)
     : saving.error
-      ? errorText(saving.error, t`Could not save`)
+      ? new TextEncoder().encode(draft).length > MEMORY_NOTE_MAX_BYTES
+        ? t`This note is over 256 KB. Shorten it to save.`
+        : errorText(saving.error, t`Could not save`)
       : removal.error
         ? errorText(removal.error, t`Could not delete note`)
         : renamer.error

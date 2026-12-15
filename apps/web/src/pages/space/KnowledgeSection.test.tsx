@@ -11,6 +11,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), get: vi.fn() }));
+const botsApi = vi.hoisted(() => ({ list: vi.fn(async () => []) }));
 const memoryApi = vi.hoisted(() => ({
   list: vi.fn(async () => []),
   remove: vi.fn(),
@@ -35,7 +36,7 @@ vi.mock("../../components/integrations/space-availability", () => ({
 }));
 
 vi.mock("../../lib/query/rpc", () => {
-  const client = { agentSkills: api, memory: memoryApi };
+  const client = { agentSkills: api, memory: memoryApi, bots: botsApi };
   return {
     rpc: client,
     rpcForSpace: () => client,
@@ -91,6 +92,25 @@ vi.mock("@anviq/ui-web", () => {
       setQuery: (query: string) => void;
       label: string;
     }) => <input aria-label={label} value={query} onChange={(e) => setQuery(e.target.value)} />,
+    OptionSelect: ({
+      value,
+      options,
+      onValueChange,
+      "aria-label": label,
+    }: {
+      value: string;
+      options: { value: string; label: string }[];
+      onValueChange: (value: string) => void;
+      "aria-label"?: string;
+    }) => (
+      <select aria-label={label} value={value} onChange={(e) => onValueChange(e.target.value)}>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    ),
     DropdownMenu: Container,
     DropdownMenuContent: Container,
     DropdownMenuItem: ({ children, onClick }: { children?: ReactNode; onClick?: () => void }) => (
@@ -114,7 +134,7 @@ vi.mock("@anviq/ui-web", () => {
 
 import { downloadArtifactBytes } from "../../lib/pages/artifact-open";
 import { spaceQueries } from "../../lib/query/query";
-import { AgentSkills, KnowledgeSection } from "./KnowledgeSection";
+import { AgentSkills, KnowledgeSection, SpaceMemorySection } from "./KnowledgeSection";
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 let queryClient = newClient();
@@ -987,6 +1007,57 @@ it("counts a folder file that is too large as left out instead of importing it e
       notes: [{ path: "a.md", content: "Hello" }],
     });
     expect(memory.host.textContent).toContain("Left out: 1");
+  } finally {
+    await memory.cleanup();
+  }
+});
+
+it("lists every owner's notes as folders under that owner's name, without a way to add one", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  botsApi.list.mockResolvedValue([{ id: "bot-1", name: "Scout", archivedAt: null }] as never);
+  memoryApi.list.mockReset().mockImplementation((async (input: { scope?: string }) => {
+    const shared = note("s", "Plan.md", "Shared plan");
+    const mine = { ...note("b", "People/Ana.md", "About Ana"), scope: "bot", botId: "bot-1" };
+    return input.scope === "user" ? [shared] : [shared, mine];
+  }) as never);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await show(root, <SpaceMemorySection />);
+    expect(host.textContent).toContain("Plan.md");
+    const picker = host.querySelector<HTMLSelectElement>('[aria-label="Whose notes"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+        picker,
+        "all",
+      );
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(host.textContent).toContain("Scout");
+    expect(host.textContent).toContain("People");
+    expect(host.textContent).toContain("Ana.md");
+    expect(host.querySelector('[aria-label="New note"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("says a note over the size limit is too long when saving it fails", async () => {
+  const memory = await mountMemory([note("a", "notes/a.md", "Alpha")]);
+  try {
+    memoryApi.update.mockRejectedValue(new Error("Invalid input"));
+    await act(async () => memory.button("notes/a.md").click());
+    await act(async () => memory.button("Edit").click());
+    await act(async () =>
+      setValue(memory.byLabel("notes/a.md") as HTMLTextAreaElement, "x".repeat(300 * 1024)),
+    );
+    await act(async () => memory.button("Save").click());
+    await settle();
+    expect(memory.host.textContent).toContain("This note is over 256 KB");
   } finally {
     await memory.cleanup();
   }
