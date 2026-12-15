@@ -1232,6 +1232,8 @@ model Thread {
   historyCompactionGeneration Int        @default(0)
   /// After a summary came back over the size limit, compaction waits until nextMessageSeq reaches this.
   historyCompactionRetryAfterSeq Int?
+  /// Optional user device id chosen for this conversation; null uses the bot's hosted computer.
+  computerDeviceId            String?
   reads                       ThreadRead[]
   messages                    Message[]
   events                      Event[]

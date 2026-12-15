@@ -53,5 +53,9 @@ export const ThreadSnapshotSchema = z.object({
   run: RunSchema.nullable(),
   activeRuns: z.array(RunSchema).optional(),
   computer: ComputerStatusSchema.optional(),
+  /** Paired user computer chosen for this conversation; null uses the hosted computer. */
+  computerDeviceId: z.string().nullable().optional(),
+  /** True when the viewer owns this private bot conversation and may pick its computer. */
+  canChooseComputer: z.boolean().optional(),
 });
 export type ThreadSnapshot = z.infer<typeof ThreadSnapshotSchema>;

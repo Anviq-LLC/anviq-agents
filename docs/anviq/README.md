@@ -13,6 +13,7 @@ folder.
 | Linked bots: a personal bot taking part in a team space | [Linked bots](./linked-bots.md) | Team groups, member picker |
 | Organization key custody and extra sealed content | [Content encryption](../content-encryption.md) | `content-encryption org-key` command |
 | Phone-width layout rules for the web app | [Phone-width layout](./mobile-web.md) | Shared dialogs and overlays |
+| Choosing the computer per conversation | [Choose computer per chat](./choose-computer-per-chat.md) | Private bot composer (`Run on`) |
 | Fleet updates with backup, canary stages and rollback | [Fleet management](../fleet-management.md) | `infra/compose/fleet.sh` |
 | One self-hosted server reachable from web, desktop and mobile | [One server, every device](./self-host-reachability.md) | Self-host reachability guide |
 | Mobile server pairing link and QR code | [Mobile server link](./mobile-server-link.md) | Settings → General → Mobile app |

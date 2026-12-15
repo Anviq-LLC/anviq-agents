@@ -32,6 +32,7 @@ import type {
   RemoteConnectorDependencies,
   TicketChangeNotifier,
   UserCloudAgents,
+  UserDeviceGateway,
   verifyModelServesAgents,
   WorkActivities,
 } from "@anviq/adapters";
@@ -84,6 +85,7 @@ export interface RouterDeps {
   analytics?: ProductAnalytics;
   cloudAgent?: CloudAgentConnection | null;
   userCloudAgents?: UserCloudAgents;
+  userDevices?: UserDeviceGateway;
   /** The deployment's wallet provider; absent hides purchases. */
   paymentWallet?: PaymentWalletProvider | null;
   prisma: PrismaClient;

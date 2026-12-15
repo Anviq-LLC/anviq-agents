@@ -36,6 +36,7 @@ import {
   routineTestRunNonce,
   routineTestTarget,
 } from "../routines/routines.js";
+import { setThreadComputer } from "../threads/thread-computer.js";
 import { purgeClearedThreadMemory } from "../threads/thread-memory.js";
 import {
   isBackgroundRun,
@@ -660,6 +661,9 @@ export function threadsRoutes(ctx: RouterContext) {
         await setThreadSnooze(deps.prisma, context.actor, target, input.until);
         return { ok: true as const };
       }),
+      setComputer: authed.threads.setComputer.handler(({ context, input }) =>
+        setThreadComputer(deps, context.actor, input),
+      ),
     },
     externalConversations: {
       updatePolicy: authed.externalConversations.updatePolicy.handler(

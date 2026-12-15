@@ -317,4 +317,33 @@ describe("explicit computer targeting", () => {
     ctx.source.userComputerOwner = undefined;
     expect(await userComputerList(ctx, call({}))).toHaveProperty("error");
   });
+
+  it("pins requests and list output to the conversation's chosen computer", async () => {
+    const { ctx, call, deviceIds, requests } = setup(async function* () {
+      yield { type: "exit", code: 0 };
+    });
+    ctx.source.userComputerDeviceId = "d2";
+    const connected = vi.fn(async (_owner: string, id?: string) => ({
+      deviceId: id ?? "d1",
+      name: "Desk PC",
+      platform: "linux",
+    }));
+    ctx.deps.userDevices!.connected = connected;
+    ctx.deps.userDevices!.list = vi.fn(async () => [
+      { deviceId: "d1", name: "Laptop", connected: true, bound: true },
+      { deviceId: "d2", name: "Desk PC", connected: true, bound: false },
+    ]);
+
+    await userComputerShell(ctx, call({ command: "pwd" }));
+    expect(connected).toHaveBeenCalledWith("user-1", "d2");
+    expect(deviceIds).toEqual(["d2", "d2", "d2"]);
+
+    const wrongTarget = await userComputerShell(ctx, call({ command: "pwd", computerId: "d1" }));
+    expect(wrongTarget).toMatchObject({ error: expect.stringContaining("selected computer") });
+    expect(requests).toHaveLength(3);
+
+    expect(await userComputerList(ctx, call({}))).toEqual({
+      computers: [{ computerId: "d2", name: "Desk PC", bound: true }],
+    });
+  });
 });

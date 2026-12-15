@@ -53,6 +53,12 @@ const FEATURES = {
     "apps/web/src/components/settings/MobileServerLinkSettings.tsx": ["MobileServerLinkSettings"],
     "apps/mobile/app/add-server.tsx": ["AddServerScreen"],
   },
+  "choose computer per chat": {
+    "packages/core/src/composer/composer-computer.ts": ["buildChatComputerState"],
+    "apps/api/src/threads/thread-computer.ts": ["setThreadComputer"],
+    "apps/web/src/pages/shell/composer/composer-computer-picker.tsx": ["ComposerComputerPicker"],
+    "apps/mobile/components/composer/composer-computer-chip.tsx": ["ComputerChip"],
+  },
   "desktop server-only setup": {
     "apps/desktop/src/main/setup/setup-config.ts": ["resolveStartupTarget"],
     "apps/desktop/src/setup-renderer/setup.html": [

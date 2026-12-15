@@ -108,6 +108,7 @@ const ComposerBody = memo(function Composer({
   enterToSend,
   sendColors,
   modelPicker,
+  computerPicker,
   docked = false,
 }: {
   activeName?: string;
@@ -154,6 +155,8 @@ const ComposerBody = memo(function Composer({
   sendColors?: { background: string; foreground: string };
   /** The chat's model, shown beside Send when the person turned that on. */
   modelPicker?: ReactNode;
+  /** The chat's computer target, shown when the person has paired devices. */
+  computerPicker?: ReactNode;
   /** Floating over an open page instead of sitting under the chat. */
   docked?: boolean;
 }) {
@@ -930,6 +933,7 @@ const ComposerBody = memo(function Composer({
           stopDisabled={sending}
           sendColors={sendColors}
           modelPicker={modelPicker}
+          computerPicker={computerPicker}
           onSend={() => void send()}
           onStop={() => void onStop()}
         />

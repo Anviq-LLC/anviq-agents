@@ -190,6 +190,10 @@ export const threadsRpc = {
     snooze: oc
       .input(threadTarget.and(z.object({ until: z.iso.datetime({ offset: true }).nullable() })))
       .output(z.object({ ok: z.literal(true) })),
+    /** Picks which paired computer runs tools in a private bot chat; null uses the hosted computer. */
+    setComputer: oc
+      .input(botId.safeExtend({ deviceId: z.string().min(1).max(64).nullable() }))
+      .output(z.object({ ok: z.literal(true), computerDeviceId: z.string().nullable() })),
   },
   notifications: {
     /**
