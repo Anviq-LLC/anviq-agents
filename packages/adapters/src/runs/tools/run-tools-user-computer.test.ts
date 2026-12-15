@@ -107,6 +107,7 @@ describe("userComputerOwner", () => {
     { sourceRole: "bot" },
     { sourceRole: undefined },
     { messagingChannelRun: true },
+    { groupThread: true },
     { runUserId: "user-2" },
   ])("is nobody for %o", (change) => {
     expect(userComputerOwner({ ...own, ...change })).toBeUndefined();
