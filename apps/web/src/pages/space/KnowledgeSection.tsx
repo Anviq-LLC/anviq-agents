@@ -4,6 +4,7 @@ import {
   buildNoteTree,
   buildOwnerTree,
   isEmptyBotMemory,
+  MEMORY_NOTE_MAX_BYTES,
 } from "@anviq/contracts";
 import { fetchFresh, writeSaved } from "@anviq/core/query";
 import { Badge, Button, OptionSelect, SectionHeading, Skeleton, Textarea } from "@anviq/ui-web";
@@ -306,7 +307,9 @@ function MemoryDocumentList({
       ? change.input?.kind === "remove"
         ? t`Could not remove`
         : change.input?.kind === "save"
-          ? t`Could not save`
+          ? new TextEncoder().encode(draft).length > MEMORY_NOTE_MAX_BYTES
+            ? t`This note is over 256 KB. Shorten it to save.`
+            : t`Could not save`
           : change.input?.kind === "create"
             ? (refusedName ?? t`Could not create the note`)
             : change.input?.kind === "rename"
