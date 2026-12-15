@@ -169,10 +169,10 @@ describe("legacy send envelope cleanup", () => {
   it("removes legacy and current composer records on sign out or account deletion", () => {
     const storage = browserStorage();
     for (const namespace of [
-      "composerSend",
-      "composerDraft",
-      "composerNonce",
-      "composerBindings",
+      "netposerSend",
+      "netposerDraft",
+      "netposerNonce",
+      "netposerBindings",
     ]) {
       storage.setItem(`anviq.${namespace}.bot:old`, "private");
       storage.setItem(`anviq.${namespace}.group:old`, "private");

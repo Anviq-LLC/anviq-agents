@@ -248,6 +248,67 @@ export async function addSpaceMember(
 }
 
 /**
+ * Bots, chats and routines pass to the Space's owner. Their text is sealed under its owner, so
+ * each row is read and written back for the new one rather than only pointed at them.
+ */
+async function handOverSealedRows(
+  tx: Prisma.TransactionClient,
+  input: { spaceId: string; userId: string; ownerId: string },
+): Promise<void> {
+  const { spaceId, userId, ownerId } = input;
+  const bots = await tx.bot.findMany({
+    where: { spaceId, userId },
+    select: { id: true, instructions: true, description: true, instructionHistory: true },
+  });
+  for (const { id, instructionHistory, ...text } of bots) {
+    await tx.bot.update({
+      where: { id },
+      data: {
+        userId: ownerId,
+        ...text,
+        ...(instructionHistory === null
+          ? {}
+          : { instructionHistory: instructionHistory as Prisma.InputJsonValue }),
+      },
+    });
+  }
+  const threads = await tx.thread.findMany({
+    where: { spaceId, userId },
+    select: { id: true, historyCompactionSummary: true },
+  });
+  for (const { id, historyCompactionSummary } of threads) {
+    await tx.thread.update({
+      where: { id },
+      data: {
+        userId: ownerId,
+        ...(historyCompactionSummary === null ? {} : { historyCompactionSummary }),
+      },
+    });
+  }
+  const routines = await tx.routine.findMany({
+    where: { spaceId, userId },
+    select: { id: true, prompt: true },
+  });
+  for (const { id, prompt } of routines) {
+    await tx.routine.update({
+      where: { id },
+      // Paused: the owner's accounts must not start running someone else's prompt unasked.
+      // A watch restarts from the owner's accounts, not the departed person's results, and
+      // backoff earned on their accounts does not hold the owner back either.
+      data: {
+        userId: ownerId,
+        prompt,
+        active: false,
+        nextRunAt: null,
+        watchState: Prisma.DbNull,
+        accountFailures: 0,
+        resumeOnRestore: false,
+      },
+    });
+  }
+}
+
+/**
  * A new single-use link. Only its SHA-256 is stored; the token is returned once. With an address,
  * the link is also for emailing there, under the daily limits organization invitations count
  * with: `email` comes back only when it may go out now, and otherwise the owner shares the link
@@ -770,8 +831,7 @@ async function departSpace(
 
           await moveSections(tx, { spaceId, fromUserId: userId, toUserId: ownerId });
           const reassign = { where: { spaceId, userId }, data: { userId: ownerId } };
-          await tx.bot.updateMany(reassign);
-          await tx.thread.updateMany(reassign);
+          await handOverSealedRows(tx, { spaceId, userId, ownerId });
           await tx.chatGroup.updateMany(reassign);
           // A screen they hold is no one's to release now: end the lease so others can take it.
           // Found before their computers change hands, so a lease from before holders were
@@ -813,20 +873,6 @@ async function departSpace(
               data: { scopeKey: keepsSpaceComputer ? ownerKey : `transferred:${teamComputer.id}` },
             });
           }
-          // Paused: the owner's accounts must not start running someone else's prompt unasked.
-          await tx.routine.updateMany({
-            where: { spaceId, userId },
-            // A watch restarts from the owner's accounts, not the departed person's results.
-            // Backoff earned on their accounts does not hold the owner back either.
-            data: {
-              userId: ownerId,
-              active: false,
-              nextRunAt: null,
-              watchState: Prisma.DbNull,
-              accountFailures: 0,
-              resumeOnRestore: false,
-            },
-          });
 
           const own = { spaceId, userId };
           await tx.botSecret.deleteMany({ where: own });

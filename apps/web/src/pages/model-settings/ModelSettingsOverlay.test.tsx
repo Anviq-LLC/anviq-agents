@@ -637,10 +637,14 @@ it("shows just the connection action when no model is available", async () => {
   }
 });
 
-it("shows the approval model only in Auto", async () => {
+it("shows the approval model in every approval mode", async () => {
   const asking = await renderSettings();
   try {
-    expect(asking.container.querySelector('[data-testid="model-role-approval"]')).toBeNull();
+    await vi.waitFor(() =>
+      expect(
+        section("approval").querySelector('[data-testid="model-role-default"]')?.textContent,
+      ).toBe("Choose a model"),
+    );
   } finally {
     await asking.unmount();
   }
@@ -662,26 +666,16 @@ it("shows the approval model only in Auto", async () => {
   }
 });
 
-it("keeps the computer-use model out of sight while the main model can see", async () => {
+it("lists the computer-use model next to a main model that can see", async () => {
   models.credentials.mockResolvedValue([deepseekCredential]);
   const view = await renderSettings();
   try {
     expect(section("main").textContent).toContain("DeepSeek Chat");
-    expect(view.container.querySelector('[data-testid="model-role-computer"]')).toBeNull();
-    // Someone who wants screen work on another model asks for it from the main model's menu.
-    await click(
-      section("main").querySelector(
-        '[data-testid="model-role-row-1"] button[aria-label$=" options"]',
-      ),
+    await vi.waitFor(() =>
+      expect(
+        section("computer").querySelector('[data-testid="model-role-default"]')?.textContent,
+      ).toBe("Same as main model"),
     );
-    await click(
-      [...document.querySelectorAll('[role="menuitem"]')].find(
-        (entry) => entry.textContent === "Computer-use model…",
-      ),
-    );
-    expect(
-      section("computer").querySelector('[data-testid="model-role-default"]')?.textContent,
-    ).toBe("Same as main model");
   } finally {
     await view.unmount();
   }

@@ -783,10 +783,26 @@ describe("boards.tickets.list", () => {
     isDeploymentOwner: true,
   } satisfies Actor;
 
-  function listDeps() {
-    type TextMatch = { contains: string };
-    type Where = { OR?: Array<{ title?: TextMatch; description?: TextMatch }> };
-    const findMany = vi.fn(async (_args: { where: Where }) => []);
+  const at = new Date("2026-06-01T00:00:00.000Z");
+  const ticket = (id: string, title: string, description: string | null = null) => ({
+    id,
+    boardId: "board-1",
+    spaceId: "workspace-1",
+    number: 1,
+    title,
+    description,
+    status: "todo",
+    priority: "medium",
+    assigneeBotId: null,
+    createdByBotId: null,
+    createdByUserId: "user-1",
+    createdAt: at,
+    updatedAt: at,
+    completedAt: null,
+  });
+
+  function listDeps(rows: ReturnType<typeof ticket>[]) {
+    const findMany = vi.fn(async (_args: { where: Record<string, unknown> }) => rows);
     const prisma = {
       board: {
         findUnique: vi.fn(async () => ({
@@ -795,8 +811,8 @@ describe("boards.tickets.list", () => {
           name: "Personal",
           ticketPrefix: "RAK",
           nextNumber: 2,
-          createdAt: new Date("2026-06-01T00:00:00.000Z"),
-          updatedAt: new Date("2026-06-01T00:00:00.000Z"),
+          createdAt: at,
+          updatedAt: at,
         })),
       },
       ticket: { findMany },
@@ -807,7 +823,11 @@ describe("boards.tickets.list", () => {
   }
 
   it("searches ticket text for the characters the user typed, not SQL wildcards", async () => {
-    const { findMany, handler } = listDeps();
+    const { findMany, handler } = listDeps([
+      ticket("t1", "Summer 50%_off sale"),
+      ticket("t2", "Summer 505 off sale"),
+      ticket("t3", "Plain", "take 50%_off today"),
+    ]);
     const response = await handle(
       handler,
       new Request("http://127.0.0.1/rpc/tickets/list", {
@@ -818,9 +838,10 @@ describe("boards.tickets.list", () => {
       { prefix: "/rpc", context: { actor } },
     );
     expect(response?.status).toBe(200);
-    const where = findMany.mock.calls[0]?.[0]?.where;
-    expect(where?.OR?.[0]?.title?.contains).toBe("50\\%\\_off");
-    expect(where?.OR?.[1]?.description?.contains).toBe("50\\%\\_off");
+    // The text is sealed in the database, so the match runs on the rows after they are read.
+    expect(findMany.mock.calls[0]?.[0]?.where).not.toHaveProperty("OR");
+    const body = (await response?.json()) as { json: { tickets: Array<{ id: string }> } };
+    expect(body.json.tickets.map((row) => row.id)).toEqual(["t1", "t3"]);
   });
 });
 
