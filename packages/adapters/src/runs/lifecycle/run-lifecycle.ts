@@ -514,7 +514,7 @@ export async function retryRunSetup(
   // setup that fails every time would retry forever. End the run instead.
   if (!retryForever && priorFailures >= RUN_SETUP_FAILURE_LIMIT - 1) {
     const bot = await deps.prisma.bot.findUnique({
-      where: { id: run.botId },
+      where: { id: run.botId, linkedFromBotId: undefined },
       select: { name: true },
     });
     await failRunBeforeTurn(

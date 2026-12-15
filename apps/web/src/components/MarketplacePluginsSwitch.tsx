@@ -38,7 +38,7 @@ export function MarketplacePluginsSwitch() {
         />
       </SettingsGroup>
       {save.error ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-body-sm text-destructive">
           {errorText(save.error)}
         </p>
       ) : null}

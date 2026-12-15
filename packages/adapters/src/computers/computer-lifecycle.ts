@@ -1034,7 +1034,7 @@ export async function waitForRunComputerLease(
       signal.throwIfAborted();
       try {
         const bot = await prisma.bot.findUnique({
-          where: { id: input.botId },
+          where: { id: input.botId, linkedFromBotId: undefined },
           select: { computerId: true, computerSwitching: true, archivedAt: true },
         });
         if (!bot || bot.archivedAt || bot.computerId !== input.computerId)

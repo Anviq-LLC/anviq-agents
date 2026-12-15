@@ -8,7 +8,6 @@ const hasDb = process.env.VERIFY_DATABASE === "1" && Boolean(process.env.DATABAS
 const describeWithDatabase = hasDb ? describe : describe.skip;
 
 type Memory = { content: string; revision: number; canEdit: boolean };
-type TeamEvent = { type: string; actorName: string; subject: string | null };
 
 /**
  * Company memory is what every bot in a team knows. Owners and admins write it, members read it,
@@ -28,11 +27,11 @@ describeWithDatabase("company memory and the team log", () => {
     harness = created.harness;
     [cy, ana, ben] = created.people as [Person, Person, Person];
     teamSpaceId = harness.teamSpaceId;
-    const teams = await harness.ok<Array<{ id: string; spaceId: string }>>(
-      cy,
-      "organizations/list",
-    );
-    organizationId = teams.find((team) => team.spaceId === teamSpaceId)?.id as string;
+    const { organizations } = await harness.ok<{
+      organizations: Array<{ id: string; spaceIds: string[] }>;
+    }>(cy, "organizations/list");
+    organizationId = organizations.find((team) => team.spaceIds.includes(teamSpaceId))
+      ?.id as string;
   }, 120_000);
 
   afterAll(async () => {
@@ -40,28 +39,28 @@ describeWithDatabase("company memory and the team log", () => {
   });
 
   it("starts empty, and only an owner or admin can change it", async () => {
-    const empty = await harness.ok<Memory>(ana, "organizations/memory", { organizationId });
+    const empty = await harness.ok<Memory>(ana, "organizations/memory/get", { organizationId });
     expect(empty).toMatchObject({ content: "", revision: 0, canEdit: false });
-    await harness.denied(ana, "organizations/setMemory", { organizationId, content: "mine" });
-    const saved = await harness.ok<{ revision: number }>(cy, "organizations/setMemory", {
+    await harness.denied(ana, "organizations/memory/set", { organizationId, content: "mine" });
+    const saved = await harness.ok<{ revision: number }>(cy, "organizations/memory/set", {
       organizationId,
       content: rule(),
     });
     expect(saved.revision).toBe(1);
-    const seen = await harness.ok<Memory>(ana, "organizations/memory", { organizationId });
+    const seen = await harness.ok<Memory>(ana, "organizations/memory/get", { organizationId });
     expect(seen).toMatchObject({ content: rule(), revision: 1, canEdit: false });
-    expect((await harness.ok<Memory>(cy, "organizations/memory", { organizationId })).canEdit).toBe(
-      true,
-    );
+    expect(
+      (await harness.ok<Memory>(cy, "organizations/memory/get", { organizationId })).canEdit,
+    ).toBe(true);
   });
 
   it("refuses a stale edit and keeps the history", async () => {
-    await harness.denied(cy, "organizations/setMemory", {
+    await harness.denied(cy, "organizations/memory/set", {
       organizationId,
       content: "overwrite",
       expectedRevision: 0,
     });
-    const next = await harness.ok<{ revision: number }>(cy, "organizations/setMemory", {
+    const next = await harness.ok<{ revision: number }>(cy, "organizations/memory/set", {
       organizationId,
       content: `${rule()} Updated.`,
       expectedRevision: 1,
@@ -96,46 +95,46 @@ describeWithDatabase("company memory and the team log", () => {
 
   it("lets a member suggest a note that only an admin can approve into company memory", async () => {
     const note = `Greet customers by first name ${harness.stamp}.`;
-    const proposed = await harness.ok<{ id: string }>(ana, "organizations/proposeMemory", {
+    const proposed = await harness.ok<{ id: string }>(ana, "organizations/memory/propose", {
       organizationId,
       content: note,
     });
     type Proposal = { id: string; content: string; proposedBy: string; mine: boolean };
-    const mine = await harness.ok<Proposal[]>(ana, "organizations/memoryProposals", {
+    const mine = await harness.ok<Proposal[]>(ana, "organizations/memory/proposals", {
       organizationId,
     });
     expect(mine.map((proposal) => proposal.content)).toEqual([note]);
     expect(mine[0]?.mine).toBe(true);
     expect(
-      await harness.ok<Proposal[]>(ben, "organizations/memoryProposals", { organizationId }),
+      await harness.ok<Proposal[]>(ben, "organizations/memory/proposals", { organizationId }),
     ).toEqual([]);
-    const waiting = await harness.ok<Proposal[]>(cy, "organizations/memoryProposals", {
+    const waiting = await harness.ok<Proposal[]>(cy, "organizations/memory/proposals", {
       organizationId,
     });
     expect(waiting.map((proposal) => [proposal.proposedBy, proposal.content])).toEqual([
       ["ana", note],
     ]);
 
-    await harness.denied(ana, "organizations/decideMemoryProposal", {
+    await harness.denied(ana, "organizations/memory/decide", {
       proposalId: proposed.id,
       approve: true,
     });
-    const before = await harness.ok<Memory>(cy, "organizations/memory", { organizationId });
+    const before = await harness.ok<Memory>(cy, "organizations/memory/get", { organizationId });
     expect(before.content).not.toContain(note);
-    await harness.ok(cy, "organizations/decideMemoryProposal", {
+    await harness.ok(cy, "organizations/memory/decide", {
       proposalId: proposed.id,
       approve: true,
     });
-    const after = await harness.ok<Memory>(cy, "organizations/memory", { organizationId });
+    const after = await harness.ok<Memory>(cy, "organizations/memory/get", { organizationId });
     expect(after.content).toContain(note);
     expect(after.content).toContain(rule());
     expect(after.revision).toBe(before.revision + 1);
-    await harness.denied(cy, "organizations/decideMemoryProposal", {
+    await harness.denied(cy, "organizations/memory/decide", {
       proposalId: proposed.id,
       approve: false,
     });
     expect(
-      await harness.ok<Proposal[]>(cy, "organizations/memoryProposals", { organizationId }),
+      await harness.ok<Proposal[]>(cy, "organizations/memory/proposals", { organizationId }),
     ).toEqual([]);
     const leftover = await harness.db.memoryDocument.count({
       where: { userId: `org:${organizationId}`, scope: "org_proposal" },
@@ -144,28 +143,39 @@ describeWithDatabase("company memory and the team log", () => {
   });
 
   it("discards a rejected suggestion without touching company memory", async () => {
-    const proposed = await harness.ok<{ id: string }>(ben, "organizations/proposeMemory", {
+    const proposed = await harness.ok<{ id: string }>(ben, "organizations/memory/propose", {
       organizationId,
       content: "Never mention pricing.",
     });
-    const before = await harness.ok<Memory>(cy, "organizations/memory", { organizationId });
-    await harness.ok(cy, "organizations/decideMemoryProposal", {
+    const before = await harness.ok<Memory>(cy, "organizations/memory/get", { organizationId });
+    await harness.ok(cy, "organizations/memory/decide", {
       proposalId: proposed.id,
       approve: false,
     });
-    const after = await harness.ok<Memory>(cy, "organizations/memory", { organizationId });
+    const after = await harness.ok<Memory>(cy, "organizations/memory/get", { organizationId });
     expect(after).toMatchObject({ content: before.content, revision: before.revision });
-    await harness.denied(ben, "organizations/proposeMemory", { organizationId, content: "   " });
+    await harness.denied(ben, "organizations/memory/propose", { organizationId, content: "   " });
   });
 
-  it("keeps a log for admins that members cannot read", async () => {
-    await harness.denied(ana, "organizations/events", { organizationId });
-    const events = await harness.ok<TeamEvent[]>(cy, "organizations/events", { organizationId });
-    const types = events.map((event) => event.type);
-    expect(types).toContain("memory.updated");
-    expect(events.find((event) => event.type === "memory.updated")?.actorName).toBe("cy");
-    expect(types).toEqual(
-      expect.arrayContaining(["memory.proposed", "memory.approved", "memory.rejected"]),
+  it("keeps an audit trail of memory changes that members cannot read in full", async () => {
+    const read = async (person: Person) =>
+      (
+        await harness.ok<{ events: Array<{ action: string; actorLabel: string | null }> }>(
+          person,
+          "audit/events",
+          {},
+        )
+      ).events;
+    const actions = (await read(cy)).map((event) => event.action);
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        "organization.memory_updated",
+        "organization.memory_approved",
+        "organization.memory_rejected",
+      ]),
+    );
+    expect((await read(ana)).map((event) => event.action)).not.toContain(
+      "organization.memory_updated",
     );
   });
 });

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import type { BotAvatarSet } from "@anviq/contracts";
-import { DEFAULT_BOT_AVATAR_COLOR } from "@anviq/ui-web";
 import type { ReactNode } from "react";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
@@ -72,35 +71,26 @@ async function render(value: string, avatarSet?: BotAvatarSet, key = "initial") 
   await act(async () => root.render(<Harness key={key} value={value} avatarSet={avatarSet} />));
 }
 
-describe("selectable bot icon sets", () => {
-  it("keeps a legacy appearance on open, saves a Anviq Agents switch, and restores the saved set on reload", async () => {
+describe("bot icon sets", () => {
+  it("keeps a legacy appearance on open and shows a saved set without a switch", async () => {
     await render("#10B981");
     await click("Customize bot avatar");
-    expect(button("Original").getAttribute("aria-selected")).toBe("true");
     expect(document.querySelector(".anviq-organic-avatar")).not.toBeNull();
+    expect(document.querySelector('[aria-label="Icon set"]')).toBeNull();
     expect(changed).not.toHaveBeenCalled();
-    await click("Anviq Agents");
-    expect(changed).toHaveBeenLastCalledWith("#10B981", "anviq");
-    expect(document.querySelector(".anviq-logo-avatar")).not.toBeNull();
     await render("#10B981", "anviq", "reload");
-    await click("Customize bot avatar");
-    expect(button("Anviq Agents").getAttribute("aria-selected")).toBe("true");
-    await click("Original");
-    expect(changed).toHaveBeenLastCalledWith("#10B981", "organic");
-    expect(document.querySelector(".anviq-organic-avatar")).not.toBeNull();
-    expect(button("wedge")).toBeDefined();
+    expect(document.querySelector(".anviq-logo-avatar")).not.toBeNull();
+    expect(document.querySelector('[aria-label="Icon set"]')).toBeNull();
+    expect(changed).not.toHaveBeenCalled();
   });
 
-  it("leaves a photo intact until the user explicitly selects another set", async () => {
+  it("leaves a photo intact when the studio opens", async () => {
     const photo = "data:image/png;base64,abc";
     await render(photo);
     expect(document.querySelector(`img[src="${photo}"]`)).not.toBeNull();
     await click("Customize bot avatar");
     expect(changed).not.toHaveBeenCalled();
     expect(document.querySelector(`img[src="${photo}"]`)).not.toBeNull();
-    await click("Anviq Agents");
-    expect(changed).toHaveBeenLastCalledWith(DEFAULT_BOT_AVATAR_COLOR, "anviq");
-    expect(document.querySelector(`img[src="${photo}"]`)).toBeNull();
   });
 
   it("keeps explicit original shapes and their chosen set while changing colour", async () => {
@@ -109,8 +99,5 @@ describe("selectable bot icon sets", () => {
     expect(changed).not.toHaveBeenCalled();
     await click("Color #00C972");
     expect(changed).toHaveBeenLastCalledWith("#00C972::shape_2", undefined);
-    expect(button("Original").getAttribute("aria-selected")).toBe("true");
-    await click("Anviq Agents");
-    expect(changed).toHaveBeenLastCalledWith("#00C972", "anviq");
   });
 });

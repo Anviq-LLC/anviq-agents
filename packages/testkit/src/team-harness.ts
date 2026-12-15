@@ -3,14 +3,20 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { createApp } from "@anviq/api/app";
-import { acceptInvitation, createOrganization, inviteToOrganization } from "@anviq/db";
+import {
+  acceptOrganizationInvitation,
+  addSpaceMember,
+  createOrganizationForUser,
+  createOrganizationInvitation,
+} from "@anviq/db";
 import { expect } from "vitest";
 import { sessionCookieHeader } from "./index.js";
 import { asSystem } from "./system-db.js";
 
 type AppHandles = Awaited<ReturnType<typeof createApp>>;
 
-export type Person = { cookie: string; userId: string; email: string };
+/** `spaceId` selects the Space a call acts in; the team's Space when absent. */
+export type Person = { cookie: string; userId: string; email: string; spaceId?: string };
 
 /** A running app with one team whose space several people have joined, for isolation tests. */
 export async function createTeamHarness(label: string, people: string[]) {
@@ -57,7 +63,7 @@ export async function createTeamHarness(label: string, people: string[]) {
       headers: {
         "content-type": "application/json",
         cookie: person.cookie,
-        "x-anviq-space-id": teamSpaceId,
+        "x-anviq-space-id": person.spaceId ?? teamSpaceId,
         origin: "http://127.0.0.1:5173",
       },
       body: JSON.stringify({ json: body }),
@@ -71,6 +77,16 @@ export async function createTeamHarness(label: string, people: string[]) {
       return teamSpaceId;
     },
     call,
+    /** The person acting in their own Personal space instead of the team's. */
+    async personal(person: Person): Promise<Person> {
+      const memberships = await db.spaceMember.findMany({
+        where: { userId: person.userId },
+        select: { spaceId: true },
+      });
+      const home = memberships.find((row) => row.spaceId !== teamSpaceId);
+      if (!home) throw new Error("no personal space");
+      return { ...person, spaceId: home.spaceId };
+    },
     async ok<T>(person: Person, procedure: string, body: unknown = {}) {
       const response = await call(person, procedure, body);
       const text = await response.text();
@@ -106,16 +122,26 @@ export async function createTeamHarness(label: string, people: string[]) {
   for (const name of people) joined.push(await signUp(name));
   const [owner, ...members] = joined;
   if (!owner) throw new Error("a team needs an owner");
-  const team = await createOrganization(db, { userId: owner.userId, name: `Team ${stamp}` });
+  const team = await createOrganizationForUser(db, { userId: owner.userId, name: `Team ${stamp}` });
   teamSpaceId = team.defaultSpaceId;
   for (const person of members) {
-    const invited = await inviteToOrganization(db, {
+    const invited = await createOrganizationInvitation(db, {
       userId: owner.userId,
       organizationId: team.id,
       email: person.email,
-      role: "member",
+      sendsEmail: false,
+      recipientKey: (email) => email,
     });
-    await acceptInvitation(db, { userId: person.userId, invitationId: invited.invitation.id });
+    await acceptOrganizationInvitation(db, {
+      userId: person.userId,
+      invitationId: invited.id,
+      requireVerifiedEmail: false,
+    });
+    await addSpaceMember(db, {
+      spaceId: team.defaultSpaceId,
+      userId: owner.userId,
+      memberUserId: person.userId,
+    });
   }
   return { harness, people: joined };
 }

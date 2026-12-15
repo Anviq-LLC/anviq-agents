@@ -101,6 +101,9 @@ function fakeFleet(input: {
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
         bots.find((bot) => bot.id === where.id),
       ),
+      findFirst: vi.fn(async ({ where }: { where: { id: string } }) =>
+        bots.find((bot) => bot.id === where.id),
+      ),
       update: vi.fn(),
     },
     user: { findUnique: vi.fn(async () => ({ timezone: input.timezone ?? null })) },
@@ -1664,6 +1667,7 @@ describe("createChildRoutine", () => {
   it("looks up a retry by the approved events too", async () => {
     const { prisma } = fakeFleet({
       ...fleet,
+      bots: fleet.bots.map((bot) => ({ ...bot, webhookSecretId: "secret-1" })),
       routines: [
         {
           id: "routine-1",
@@ -1674,6 +1678,7 @@ describe("createChildRoutine", () => {
           githubEnabled: false,
           messageProvider: "slack",
           emailSenders: null,
+          prompt: "Check in",
         },
       ],
     });
@@ -1681,11 +1686,11 @@ describe("createChildRoutine", () => {
     (prisma as { messagingIdentity?: unknown }).messagingIdentity = {
       findUnique: vi.fn(async () => ({ provider: "slack" })),
     };
-    const result = await createChildRoutine(writeDeps(prisma), run, {
-      ...canonical,
-      schedule: {},
-      on: { webhook: true, chat: "Slack" },
-    });
+    const result = await createChildRoutine(
+      { ...writeDeps(prisma), secretStore: { put: vi.fn() } },
+      run,
+      { ...canonical, schedule: {}, on: { webhook: true, chat: "Slack" } },
+    );
     // A retry tells the bot what a first creation would: the events and where the key is.
     expect(result).toMatchObject({
       ok: true,
@@ -1695,7 +1700,7 @@ describe("createChildRoutine", () => {
       chatNote: ROUTINE_CHAT_TRIGGER_NOTE,
     });
     expect(prisma.routine.create).not.toHaveBeenCalled();
-    expect(prisma.routine.findFirst).toHaveBeenCalledWith(
+    expect(prisma.routine.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           crons: { equals: [] },
@@ -1740,9 +1745,10 @@ describe("createChildRoutine", () => {
           ? JSON.stringify(row[key]) === JSON.stringify(value.equals)
           : row[key] === value,
       );
-    (prisma.routine as { findFirst: unknown }).findFirst = vi.fn(
+    (prisma.routine as { findMany: unknown }).findMany = vi.fn(
       async ({ where }: { where: Record<string, unknown> }) =>
-        created.find((row) => sameAs(row, where)) ?? null,
+        // Only the identical-routine lookup (it names the schedule) sees the earlier routines.
+        "crons" in where ? created.filter((row) => sameAs(row, where)) : [],
     );
     prisma.routine.create.mockImplementation(
       async ({ data }: { data: Record<string, unknown> }) => {
@@ -1776,9 +1782,10 @@ describe("createChildRoutine", () => {
           ? JSON.stringify(row[key]) === JSON.stringify(value.equals)
           : row[key] === value,
       );
-    (prisma.routine as { findFirst: unknown }).findFirst = vi.fn(
+    (prisma.routine as { findMany: unknown }).findMany = vi.fn(
       async ({ where }: { where: Record<string, unknown> }) =>
-        created.find((row) => sameAs(row, where)) ?? null,
+        // Only the identical-routine lookup (it names the schedule) sees the earlier routines.
+        "crons" in where ? created.filter((row) => sameAs(row, where)) : [],
     );
     prisma.routine.create.mockImplementation(
       async ({ data }: { data: Record<string, unknown> }) => {

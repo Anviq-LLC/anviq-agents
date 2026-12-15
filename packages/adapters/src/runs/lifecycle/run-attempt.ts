@@ -154,7 +154,7 @@ async function startClaimedAttempt(
   const { resumeCheckpoint, heldForTakeover, takeoverResume } = takeover;
   await deps.events.publishSpaceChange?.(run.spaceId, "runs");
   const leaseTarget = await deps.prisma.bot.findUniqueOrThrow({
-    where: { id: run.botId },
+    where: { id: run.botId, linkedFromBotId: undefined },
     select: {
       computerId: true,
       computerSwitching: true,

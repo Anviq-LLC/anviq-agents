@@ -625,8 +625,14 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
       const data = args.data as RecordValue;
       const movedSpaceId =
         "column" in spec.space ? connected(data, spec.space.column, "space") : undefined;
-      const targetContext =
-        typeof movedSpaceId === "string" ? { ...context, spaceId: movedSpaceId } : context;
+      // The owner is part of what the content is sealed under, so a row handed to someone else
+      // is sealed again for them in the same write.
+      const movedOwner = connected(data, ownerOf(spec), spec.ownerRelation);
+      const targetContext = {
+        ...context,
+        ...(typeof movedSpaceId === "string" ? { spaceId: movedSpaceId } : {}),
+        ...(typeof movedOwner === "string" ? { owner: movedOwner } : {}),
+      };
       return { ...args, data: await seal(spec, data, where.id, targetContext) };
     }
     return args;

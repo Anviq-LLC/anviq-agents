@@ -20,6 +20,7 @@ function fixture() {
       { id: "vault-row", ciphertext: "fake-vault-ref", updatedAt: new Date("2026-09-01") },
     ],
     integrationProviderConfig: [{ id: "composio", ciphertext: "fake-config-ref" }],
+    userIntegrationProviderConfig: [],
   };
   const client = Object.fromEntries(
     Object.entries(tables).map(([name, rows]) => [

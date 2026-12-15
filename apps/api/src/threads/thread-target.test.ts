@@ -284,7 +284,11 @@ describe("reaction turns", () => {
             ? options.recentReaction
               ? { id: "recent" }
               : null
-            : { botId: "bot-1", userId: "user-1" },
+            : {
+                botId: "bot-1",
+                userId: "user-1",
+                taskId: options.activeRuns?.[0]?.taskId ?? "task-1",
+              },
         ),
         findUnique: vi.fn().mockResolvedValue({ status: "queued" }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -575,7 +579,7 @@ describe("reaction turns", () => {
     });
     await react();
     expect(tx.task.updateMany).toHaveBeenCalledWith({
-      where: { runs: { some: { id: "run-waiting" } } },
+      where: { id: "task-1" },
       data: { prompt: "no" },
     });
     expect(tx.run.create).not.toHaveBeenCalled();
@@ -635,7 +639,7 @@ describe("reaction turns", () => {
     });
     await react();
     expect(tx.task.updateMany).toHaveBeenCalledWith({
-      where: { runs: { some: { id: "run-waiting" } } },
+      where: { id: "task-1" },
       data: { prompt: "yes" },
     });
     expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "run.continue" }));
@@ -1831,7 +1835,9 @@ describe("sendThreadMessage", () => {
               trigger: "user",
             },
           ]),
-          findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1" }),
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ botId: "bot-1", userId: "user-1", taskId: "task-1" }),
           updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           findUnique: vi.fn().mockResolvedValue({ status: "queued" }),
         },
@@ -1884,7 +1890,7 @@ describe("sendThreadMessage", () => {
         timeout: 20_000,
       });
       expect(tx.task.updateMany).toHaveBeenCalledWith({
-        where: { runs: { some: { id: "run-waiting" } } },
+        where: { id: "task-1" },
         data: { prompt: "Paris" },
       });
       expect(tx.run.updateMany).toHaveBeenCalledWith(
@@ -1988,7 +1994,9 @@ describe("sendThreadMessage", () => {
             userId: "user-1",
           },
         ]),
-        findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1" }),
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ botId: "bot-1", userId: "user-1", taskId: "task-2" }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
           status: where.id === "run-waiting-2" && !explicitReply ? "cancelled" : "queued",
@@ -3446,7 +3454,9 @@ describe("sendThreadMessage", () => {
             trigger: "routine",
           },
         ]),
-        findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1" }),
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ botId: "bot-1", userId: "user-1", taskId: "task-routine" }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue({ status: "queued" }),
         create: vi.fn(),
@@ -3486,7 +3496,7 @@ describe("sendThreadMessage", () => {
       runIds: ["run-routine"],
     });
     expect(tx.task.updateMany).toHaveBeenCalledWith({
-      where: { runs: { some: { id: "run-routine" } } },
+      where: { id: "task-routine" },
       data: { prompt: "Paris" },
     });
     expect(tx.run.updateMany).toHaveBeenCalledWith(
@@ -3545,7 +3555,9 @@ describe("sendThreadMessage", () => {
             trigger: "webhook",
           },
         ]),
-        findFirst: vi.fn().mockResolvedValue({ botId: "bot-a", userId: "user-1" }),
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ botId: "bot-a", userId: "user-1", taskId: "task-webhook" }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue({ status: "queued" }),
         create: vi.fn(),
@@ -3597,7 +3609,7 @@ describe("sendThreadMessage", () => {
       runIds: ["run-webhook"],
     });
     expect(tx.task.updateMany).toHaveBeenCalledWith({
-      where: { runs: { some: { id: "run-webhook" } } },
+      where: { id: "task-webhook" },
       data: { prompt: "Paris" },
     });
     expect(tx.run.updateMany).toHaveBeenCalledWith(

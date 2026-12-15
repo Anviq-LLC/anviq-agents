@@ -264,7 +264,10 @@ export function routinesRoutes(ctx: RouterContext) {
               // A routine runs with its owner's accounts, so whoever edits it takes it over.
               userId: context.actor.userId,
               name: input.name,
-              prompt: input.prompt,
+              // The prompt is sealed under its owner, so a takeover writes it again for the new one.
+              ...(input.prompt === undefined && existing.userId === context.actor.userId
+                ? {}
+                : { prompt: input.prompt ?? existing.prompt }),
               crons: input.crons,
               timezone: input.timezone,
               active: input.active,

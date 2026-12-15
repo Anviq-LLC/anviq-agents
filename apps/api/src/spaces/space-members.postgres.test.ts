@@ -1109,7 +1109,10 @@ describePostgres("shared spaces: invites and membership (PostgreSQL)", () => {
     const waiting = await queued("queued");
     const started = await queued("running");
     // The owner edits it, which makes it theirs, and then the queued occurrence follows.
-    await system.routine.update({ where: { id: routine.id }, data: { userId: owner.id } });
+    await system.routine.update({
+      where: { id: routine.id },
+      data: { userId: owner.id, prompt: "List groceries" },
+    });
 
     await runAsTenant({ spaceId: home, userId: owner.id }, () =>
       finishRoutineHandover(
