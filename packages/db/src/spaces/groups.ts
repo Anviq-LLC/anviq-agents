@@ -128,11 +128,11 @@ async function assertSpaceBots(
       id: { in: unique },
       spaceId: actor.spaceId,
       archivedAt: null,
+      // A linked bot is a row of its own; naming the column keeps it in the result.
+      linkedFromBotId: undefined,
     },
     select: { id: true, name: true, color: true, avatarSet: true },
   });
-      // A linked bot is a row of its own; naming the column keeps it in the result.
-      linkedFromBotId: undefined,
   if (bots.length !== unique.length) throw new IsolationError();
   const botsById = new Map(bots.map((bot) => [bot.id, bot]));
   return unique.map((botId) => {
