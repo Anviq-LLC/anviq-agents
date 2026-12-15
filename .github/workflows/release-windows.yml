@@ -1,0 +1,80 @@
+name: release-windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Windows distribution channel
+        required: true
+        type: choice
+        options:
+          - github
+          - store
+      publish:
+        description: Publish the unsigned GitHub installer as a prerelease
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+        env:
+          DATABASE_URL: postgres://anviq:anviq@127.0.0.1:5433/anviq
+      - run: pnpm --filter @anviq/web build && pnpm --filter @anviq/desktop build
+        env:
+          ANVIQ_ALLOW_DEV_SECRETS: "1"
+      - name: Package Windows app
+        env:
+          TARGET: ${{ inputs.target }}
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+        run: ./apps/desktop/scripts/package-windows.ps1 -Target $env:TARGET
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.target == 'github'
+        with:
+          name: windows-installer
+          path: apps/desktop/out/windows-github/*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.target == 'store'
+        with:
+          name: windows-store
+          path: apps/desktop/out/windows-store/*.msix
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.target == 'github' && inputs.publish
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-installer
+          path: installer
+      - name: Publish the Windows preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="windows-preview-${GITHUB_SHA:0:12}"
+          gh release create "$tag" installer/*.exe --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "Windows preview (${GITHUB_SHA:0:7})" \
+            --notes "Unsigned Windows installer. Windows may warn or block installation. Download a newer installer to update."
