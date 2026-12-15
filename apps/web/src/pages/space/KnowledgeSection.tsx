@@ -57,7 +57,10 @@ export function SpaceMemorySection() {
   const queries = useSpaceQueries();
   const botsQuery = useQuery(queries.bots.list.queryOptions());
   const bots = useMemo(
-    () => (botsQuery.data ?? []).filter((bot) => !bot.archivedAt),
+    () =>
+      (botsQuery.data ?? [])
+        .filter((bot) => !bot.archivedAt)
+        .sort((a, b) => a.name.localeCompare(b.name)),
     [botsQuery.data],
   );
   const [owner, setOwner] = useState("shared");
@@ -79,11 +82,13 @@ export function SpaceMemorySection() {
       data-testid="space-memory-documents"
     >
       <SectionHeading variant="heading">
-        <Trans>Shared memory</Trans>
+        {owner === "shared" ? <Trans>Shared memory</Trans> : <Trans>Memory</Trans>}
       </SectionHeading>
-      <p className="mt-1 text-body-sm text-muted-foreground">
-        <Trans>Every bot in this space reads these notes and keeps them up to date.</Trans>
-      </p>
+      {owner === "shared" ? (
+        <p className="mt-1 text-body-sm text-muted-foreground">
+          <Trans>Every bot in this space reads these notes and keeps them up to date.</Trans>
+        </p>
+      ) : null}
       {bots.length ? (
         <div className="mt-3">
           <OptionSelect
