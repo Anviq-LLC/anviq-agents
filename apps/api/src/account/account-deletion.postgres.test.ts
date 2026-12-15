@@ -33,7 +33,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryObjectStorage } from "../../../../packages/adapters/src/storage/object-storage.test-support.js";
 import type { SpaceDeletionDeps } from "../spaces/space-deletion.js";
-import { deleteAccountContent } from "./account-deletion.js";
+import { deleteAccountContent, deleteOrganization } from "./account-deletion.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
@@ -59,25 +59,25 @@ describePostgres("account deletion on bot computers (PostgreSQL)", () => {
   };
   const deleteAccount = (
     userId: string,
-    _organizationId?: string,
+    organizationId?: string,
     secrets?: SpaceDeletionDeps["secrets"],
   ) =>
-    runAsSystem("account deletion test", () =>
-      deleteAccountContent(
-        {
-          ...(secrets ? { secrets } : {}),
-          prisma,
-          memoryProviders: { resolve: async () => null },
-          sandbox: sandbox as unknown as SandboxProvider,
-          home,
-          jobs: { cancel: vi.fn() } as unknown as JobPublisher,
-          artifacts: { remove: vi.fn() } as unknown as ArtifactStore,
-          events: createThreadEvents(prisma),
-          dataDir: root,
-        },
-        userId,
-      ),
-    );
+    runAsSystem("account deletion test", () => {
+      const deps = {
+        ...(secrets ? { secrets } : {}),
+        prisma,
+        memoryProviders: { resolve: async () => null },
+        sandbox: sandbox as unknown as SandboxProvider,
+        home,
+        jobs: { cancel: vi.fn() } as unknown as JobPublisher,
+        artifacts: { remove: vi.fn() } as unknown as ArtifactStore,
+        events: createThreadEvents(prisma),
+        dataDir: root,
+      };
+      return organizationId
+        ? deleteOrganization(deps, userId, organizationId)
+        : deleteAccountContent(deps, userId);
+    });
   /** Another API or worker host: same bucket and database, its own empty cache. */
   const freshHost = async () =>
     new ObjectAgentHomeStore(

@@ -539,7 +539,7 @@ export function LicenseNotice({ licensee }: { licensee?: string | null }) {
   const name = licensee?.trim();
   return (
     <p
-      className="pt-4 text-center text-[12px] leading-5 text-muted-foreground"
+      className="pt-4 text-center text-label leading-5 text-muted-foreground"
       data-testid="license-notice"
     >
       {ANVIQ_COPYRIGHT_LINE}

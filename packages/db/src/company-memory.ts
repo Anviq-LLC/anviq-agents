@@ -125,7 +125,7 @@ export async function writeCompanyMemory(
 }
 
 /**
- * The company memory that applies to a run in this space, or nothing for a personal workspace.
+ * The company memory that applies to a run in this space, or nothing when the organization has none.
  * A run carries no person's authority over a team, so this reads as the system and returns only
  * the team's own document.
  */
@@ -136,9 +136,9 @@ export async function companyMemoryForSpace(
   return runAsSystem("read company memory for a run", async () => {
     const space = await prisma.space.findUnique({
       where: { id: spaceId },
-      select: { organizationId: true, organization: { select: { metadata: true } } },
+      select: { organizationId: true },
     });
-    if (!space?.organization.metadata?.includes('"kind":"team"')) return undefined;
+    if (!space) return undefined;
     const general = await prisma.space.findFirst({
       where: { organizationId: space.organizationId, isDefault: true },
       select: { id: true },

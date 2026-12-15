@@ -388,7 +388,7 @@ services:
     profiles: [pitr]
     # Tagged with a hash of Dockerfile.pitr, pitr-agent.sh, and apt-security.sh, so a deploy
     # builds it once per change instead of on every run (compose-service.test.ts checks the hash).
-    image: anviq-pitr:01b2ca5aac855fdd
+    image: anviq-pitr:5c3eb6be815b3927
     build:
       context: .
       dockerfile: Dockerfile.pitr

@@ -8,6 +8,7 @@ import {
   loadRunTurnCheckpoint,
   readMessageBlocks,
   teamChatRunFromOwner,
+  withLinkedBotHome,
 } from "@anviq/db";
 import { bestEffort } from "@anviq/logging";
 import { cloudAgentForActor } from "../../cloud-agents/cloud-agent-service.js";
@@ -183,9 +184,10 @@ export async function loadRunRecords(
   ] = await Promise.all([
     deps.prisma.bot
       .findUniqueOrThrow({
-        where: { id: run.botId },
+        where: { id: run.botId, linkedFromBotId: undefined },
         include: { computer: true },
       })
+      .then((row) => withLinkedBotHome(deps.prisma, row))
       .then(async (bot) => ({
         bot,
         ownerLabs: (

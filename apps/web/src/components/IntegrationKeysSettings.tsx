@@ -23,7 +23,7 @@ export function IntegrationKeysSettings() {
         <Disclosure
           key={`${provider.id}:${provider.configured}`}
           defaultOpen={index === 0}
-          className="text-sm text-muted-foreground"
+          className="text-body-sm text-muted-foreground"
           summary={provider.displayName ?? provider.id}
         >
           <div className="mt-3">
@@ -44,7 +44,7 @@ export function IntegrationKeysSettings() {
         </Disclosure>
       ))}
       {save.error ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-body-sm text-destructive">
           {errorText(save.error)}
         </p>
       ) : null}

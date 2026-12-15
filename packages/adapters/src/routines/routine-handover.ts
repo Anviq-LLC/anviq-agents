@@ -38,9 +38,13 @@ async function moveQueuedRuns(
     select: { taskId: true },
   });
   if (moved.length > 0) {
-    await prisma.task.updateMany({
+    // A task's prompt is sealed under its owner, so it is written again for the new one.
+    const tasks = await prisma.task.findMany({
       where: { id: { in: moved.map((run) => run.taskId) } },
-      data: { userId: routine.userId },
+      select: { id: true, prompt: true },
     });
+    for (const { id, prompt } of tasks) {
+      await prisma.task.update({ where: { id }, data: { userId: routine.userId, prompt } });
+    }
   }
 }

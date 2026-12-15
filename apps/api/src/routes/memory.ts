@@ -49,6 +49,7 @@ export function memoryRoutes(ctx: RouterContext) {
         const docs = await deps.prisma.memoryDocument.findMany({
           where: {
             spaceId: context.actor.spaceId,
+            NOT: { scope: "org" },
             ...(input.botId ? { botId: input.botId } : {}),
             ...(input.scope ? { scope: input.scope } : {}),
           },
@@ -82,6 +83,7 @@ export function memoryRoutes(ctx: RouterContext) {
           where: {
             id: input.documentId,
             spaceId: context.actor.spaceId,
+            NOT: { scope: "org" },
           },
         });
         if (!doc) throw new IsolationError();
@@ -124,6 +126,7 @@ export function memoryRoutes(ctx: RouterContext) {
           where: {
             id: input.documentId,
             spaceId: context.actor.spaceId,
+            NOT: { scope: "org" },
           },
         });
         if (!doc) throw new IsolationError();
@@ -171,6 +174,7 @@ export function memoryRoutes(ctx: RouterContext) {
         const docs = await deps.prisma.memoryDocument.findMany({
           where: {
             spaceId: context.actor.spaceId,
+            NOT: { scope: "org" },
             ...(input.botId ? { botId: input.botId } : {}),
           },
         });

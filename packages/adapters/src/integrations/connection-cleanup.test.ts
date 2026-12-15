@@ -41,14 +41,17 @@ function cleanupJob(connector: Record<string, unknown> | undefined) {
     ),
   };
   const integrationProviderConfig = { findUnique: vi.fn(async (): Promise<null> => null) };
+  const userIntegrationProviderConfig = { findUnique: vi.fn(async (): Promise<null> => null) };
   const tx = {
     connection,
     integrationProviderConfig,
+    userIntegrationProviderConfig,
     // The scope's lock, free unless a test says another flow holds it.
     $queryRaw: vi.fn(async () => [{ locked: true }]),
   };
   const prisma = {
     integrationProviderConfig,
+    userIntegrationProviderConfig,
     $transaction: vi.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)),
   };
   const jobs = { enqueue: vi.fn(async (_job: BackgroundJob) => undefined) };
@@ -367,7 +370,7 @@ describe("connection.cleanup", () => {
     const cleanup = { ...request, connectorId: "composio" };
 
     // Its settings cannot be read, then hold no credentials: neither is a finished removal.
-    prisma.integrationProviderConfig.findUnique.mockRejectedValueOnce(
+    prisma.userIntegrationProviderConfig.findUnique.mockRejectedValueOnce(
       new Error("database unavailable"),
     );
     await expect(handlers["connection.cleanup"](cleanup)).rejects.toThrow("database unavailable");
@@ -380,7 +383,7 @@ describe("connection.cleanup", () => {
 
     // Credentials saved between preparing them and taking the lock: tried again soon, with them.
     fallbacks.composio = { cancelAuthorizationRequest } as unknown as ManagedConnectorProvider;
-    prisma.integrationProviderConfig.findUnique
+    prisma.userIntegrationProviderConfig.findUnique
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ ciphertext: "saved-meanwhile" } as never);
     await expect(handlers["connection.cleanup"](cleanup)).resolves.toBeUndefined();

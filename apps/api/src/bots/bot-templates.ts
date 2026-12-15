@@ -211,9 +211,13 @@ export async function createBotFromTemplate<PreparedKey>(
     beforeWrite: async (tx) => {
       // A reused skill stays as planned until the bot is written: deleting or editing it waits.
       if (reusedRows.length) {
-        const locked = await tx.$queryRaw<{ id: string; name: string; content: string }[]>`
-          SELECT id, name, content FROM agent_skills
-          WHERE id IN (${Prisma.join(reusedRows.map((row) => row.id))}) FOR SHARE`;
+        const ids = reusedRows.map((row) => row.id);
+        await tx.$queryRaw`SELECT id FROM agent_skills WHERE id IN (${Prisma.join(ids)}) FOR SHARE`;
+        // The text is sealed in the table, so it is read through the client once the rows are held.
+        const locked = await tx.agentSkill.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, name: true, content: true },
+        });
         const unchanged = reusedRows.every((row) =>
           locked.some(
             (item) => item.id === row.id && item.name === row.name && item.content === row.content,

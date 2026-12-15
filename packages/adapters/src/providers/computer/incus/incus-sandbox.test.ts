@@ -113,7 +113,7 @@ describe("IncusSandboxProvider", () => {
     const fake = new FakeIncus();
     await providerFor(fake).provision({ botId: "bot-a", homePath: "/unused" }, context);
     expect(fake.requests.find((entry) => entry.method === "POST")?.body).toMatchObject({
-      source: { server: "https://ghcr.io", alias: "leovoss/anviq-agents/computer:edge" },
+      source: { server: "https://ghcr.io", alias: "anviq-llc/anviq-agents/computer:edge" },
       config: { "limits.cpu": "2", "limits.memory": "2GiB", "limits.processes": "2048" },
     });
   });
@@ -803,7 +803,7 @@ describe("ociImageSource", () => {
     [
       "ghcr.io/anviq-llc/anviq-agents/computer:edge",
       "https://ghcr.io",
-      "leovoss/anviq-agents/computer:edge",
+      "anviq-llc/anviq-agents/computer:edge",
     ],
     [
       "registry.example.test:5000/computer@sha256:abc",

@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import type { Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
@@ -98,10 +97,6 @@ function launch(extraEnv: Record<string, string> = {}) {
   };
   // A stale ANVIQ_WEB_URL from the developer's shell would bypass setup entirely.
   delete env.ANVIQ_WEB_URL;
-  // A first launch opens Anviq Agents Cloud; these specs stay offline and start in setup instead.
-  if (!extraEnv.ANVIQ_WEB_URL && !existsSync(path.join(userData, "setup.json"))) {
-    env.ANVIQ_FORCE_SETUP = "1";
-  }
   const executablePath = process.env.ANVIQ_E2E_EXECUTABLE;
   return electron.launch({
     ...(executablePath ? { executablePath: path.resolve(executablePath) } : {}),
@@ -111,7 +106,7 @@ function launch(extraEnv: Record<string, string> = {}) {
   });
 }
 
-test("setup offers Anviq Agents Cloud first, with local and existing instances", async () => {
+test("first launch opens setup asking directly for the server address", async () => {
   app = await launch();
   if (process.env.ANVIQ_E2E_EXECUTABLE) {
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
@@ -119,32 +114,14 @@ test("setup offers Anviq Agents Cloud first, with local and existing instances",
   const setup = await app.firstWindow();
 
   await expect(setup.getByRole("heading", { name: "Welcome to Anviq Agents" })).toBeVisible();
-  await expect(setup.getByText("Choose where Anviq Agents runs.")).toBeVisible();
-  await expect(setup.getByText("Anviq Agents Cloud", { exact: true })).toBeVisible();
-  await expect(setup.getByText("This computer", { exact: true })).toBeVisible();
-  await expect(setup.getByText("Existing instance", { exact: true })).toBeVisible();
+  await expect(setup.getByText("Connect to a server you or your team already run.")).toBeVisible();
+  await expect(setup.locator('input[name="mode"]')).toHaveCount(0);
   await expect(setup.locator(".card")).toHaveCount(0);
-
-  // Cloud is the default: one click opens the hosted app, with nothing to fill in.
-  await expect(setup.getByRole("radio", { name: /Anviq Agents Cloud/ })).toBeChecked();
-  await expect(setup.locator("#panel-new")).toBeHidden();
-  await expect(setup.locator("#panel-existing")).toBeHidden();
-  await expect(setup.getByRole("button", { name: "Check connection" })).toBeHidden();
+  await expect(setup.locator("#server-url")).toBeVisible();
+  await expect(setup.getByRole("button", { name: "Check connection" })).toBeVisible();
   await expect(setup.getByRole("button", { name: "Continue" })).toBeEnabled();
   await setup.screenshot({
-    path: path.join(import.meta.dirname, "screenshots", "00-setup-cloud.png"),
-  });
-
-  // This computer runs the stack itself at the local address.
-  await setup.getByRole("radio", { name: /This computer/ }).check();
-  // The panel is empty until a start begins, so check the attribute rather than the box.
-  await expect(setup.locator("#panel-new")).toHaveJSProperty("hidden", false);
-  await expect(setup.locator("#stack")).toBeHidden();
-  await expect(setup.getByRole("button", { name: "Check connection" })).toBeHidden();
-  await expect(setup.locator("#panel-existing")).toBeHidden();
-
-  await setup.screenshot({
-    path: path.join(import.meta.dirname, "screenshots", "01-setup-new-instance.png"),
+    path: path.join(import.meta.dirname, "screenshots", "00-setup-server.png"),
   });
 
   // Linux CI verifies the layout state; the macOS CI job also captures the native controls.
@@ -204,57 +181,9 @@ test("setup lays out right to left in Hebrew", async () => {
   });
 });
 
-test("Anviq Agents Cloud saves the hosted address and is reselected when saved", async () => {
-  app = await launch();
-  const setup = await app.firstWindow();
-  await expect(setup.getByRole("radio", { name: /Anviq Agents Cloud/ })).toBeChecked();
-  await expect(setup.getByRole("button", { name: "Continue" })).toBeEnabled();
-
-  // Capture the request instead of reaching the hosted server, so CI stays offline.
-  const { cloudUrl } = await setup.evaluate(() =>
-    (
-      window as typeof window & { anviqSetup: { state: () => Promise<{ cloudUrl: string }> } }
-    ).anviqSetup.state(),
-  );
-  expect(cloudUrl).toMatch(/^https:\/\//);
-  await app.evaluate(({ ipcMain }) => {
-    const state = globalThis as typeof globalThis & { cloudSaves?: unknown[] };
-    state.cloudSaves = [];
-    ipcMain.removeHandler("desktop.setup.save");
-    ipcMain.handle("desktop.setup.save", (_event, payload: unknown) => {
-      state.cloudSaves?.push(payload);
-      return { ok: false, error: "Captured." };
-    });
-  });
-  await setup.getByRole("button", { name: "Continue" }).click();
-  await expect(setup.locator("#status")).toHaveText("Captured.");
-  expect(
-    await app.evaluate(
-      () => (globalThis as typeof globalThis & { cloudSaves?: unknown[] }).cloudSaves,
-    ),
-  ).toEqual([{ mode: "existing", serverUrl: cloudUrl }]);
-  expect(await readFile(path.join(userData, "setup.json"), "utf8").catch(() => null)).toBeNull();
-
-  // A saved Cloud setup reopens with Cloud chosen, not as a typed existing address.
-  await app.evaluate(({ ipcMain }, url) => {
-    ipcMain.removeHandler("desktop.setup.state");
-    ipcMain.handle("desktop.setup.state", () => ({
-      defaultLocalUrl: "http://127.0.0.1:45173",
-      cloudUrl: url,
-      saved: { mode: "existing", serverUrl: url },
-    }));
-  }, cloudUrl);
-  await setup.reload();
-  await expect(setup.getByRole("radio", { name: /Anviq Agents Cloud/ })).toBeChecked();
-  await expect(setup.locator("#panel-existing")).toBeHidden();
-});
-
 test("connecting to an existing instance verifies, saves, and opens it", async () => {
   app = await launch();
   const setup = await app.firstWindow();
-
-  await setup.getByRole("radio", { name: /Existing instance/ }).check();
-  await expect(setup.locator("#panel-new")).toBeHidden();
 
   await setup.locator("#server-url").fill(serverUrl);
   await setup.getByRole("button", { name: "Check connection" }).click();
@@ -290,7 +219,6 @@ test("connecting to an existing instance verifies, saves, and opens it", async (
 test("Continue verifies and remembers the instance so setup does not run again", async () => {
   app = await launch();
   const setup = await app.firstWindow();
-  await setup.getByRole("radio", { name: /Existing instance/ }).check();
   await setup.locator("#server-url").fill(serverUrl);
   const firstRun = await Promise.all([
     app.waitForEvent("window"),
@@ -320,7 +248,6 @@ test("an unreachable address is reported instead of being saved", async () => {
   app = await launch();
   const setup = await app.firstWindow();
 
-  await setup.getByRole("radio", { name: /Existing instance/ }).check();
   await setup.locator("#server-url").fill(closedUrl);
   await setup.getByRole("button", { name: "Check connection" }).click();
 
@@ -353,7 +280,6 @@ test("an HTTP error document is not accepted after a healthy probe", async () =>
   try {
     app = await launch();
     const setup = await app.firstWindow();
-    await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
 
@@ -388,7 +314,6 @@ test("a session-pending shell skeleton is not accepted as a ready app", async ()
   try {
     app = await launch(NOT_READY_MOUNT_ENV);
     const setup = await app.firstWindow();
-    await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
 
@@ -440,7 +365,6 @@ for (const { name, surface } of [
     try {
       app = await launch();
       const setup = await app.firstWindow();
-      await setup.getByRole("radio", { name: /Existing instance/ }).check();
       await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
       const appWindow = await Promise.all([
         app.waitForEvent("window"),
@@ -488,7 +412,6 @@ test("a shell mount before workspace bootstrap is not accepted", async () => {
   try {
     app = await launch(NOT_READY_MOUNT_ENV);
     const setup = await app.firstWindow();
-    await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
 
@@ -525,7 +448,6 @@ test("a session-ready marker without a route surface is not accepted", async () 
   try {
     app = await launch(NOT_READY_MOUNT_ENV);
     const setup = await app.firstWindow();
-    await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
 
@@ -546,7 +468,6 @@ test("a malformed address is rejected before anything is written", async () => {
   app = await launch();
   const setup = await app.firstWindow();
 
-  await setup.getByRole("radio", { name: /Existing instance/ }).check();
   await setup.locator("#server-url").fill("not a server");
   await setup.getByRole("button", { name: "Continue" }).click();
 
@@ -568,7 +489,6 @@ test("a generic web page is not accepted as a Anviq Agents server", async () => 
   try {
     app = await launch();
     const setup = await app.firstWindow();
-    await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
 
@@ -599,7 +519,6 @@ test("the setup probe refuses redirects instead of following them", async () => 
   try {
     app = await launch();
     const setup = await app.firstWindow();
-    await setup.getByRole("radio", { name: /Existing instance/ }).check();
     await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
     await setup.getByRole("button", { name: "Continue" }).click();
 
@@ -628,7 +547,6 @@ test("an unreachable saved server falls back to setup with a recovery message", 
   const setup = await app.firstWindow();
 
   await expect(setup.getByRole("heading", { name: "Welcome to Anviq Agents" })).toBeVisible();
-  await expect(setup.getByRole("radio", { name: /Existing instance/ })).toBeChecked();
   await expect(setup.locator("#server-url")).toHaveValue(closedUrl);
   await expect(setup.locator("#status")).toContainText("Could not reconnect to the saved server.");
   await setup.screenshot({
@@ -846,7 +764,6 @@ for (const failure of ["load", "save"] as const) {
         item.click();
       });
       const setup = await setupPromise;
-      await setup.getByRole("radio", { name: /Existing instance/ }).check();
       await setup.locator("#server-url").fill(`http://127.0.0.1:${address.port}`);
       if (failure === "save") {
         await rm(path.join(userData, "setup.json"));
