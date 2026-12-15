@@ -510,6 +510,25 @@ describe("remote computer access", () => {
     expect(fetch.mock.calls.filter(([url]) => new URL(url).origin === other)).toHaveLength(1);
   });
 
+  it.each([429, 502, 503])(
+    "retries pairing after a transient HTTP %i response",
+    async (transient) => {
+      let status = transient;
+      const fetch = vi.fn(async (url: string) =>
+        url.endsWith("/api/devices/pair") && status === 200
+          ? Response.json({ deviceId: "device-1", token: "device-token" })
+          : new Response(null, { status }),
+      );
+      const { access, clients } = setup({ fetch });
+      await access.select(origin);
+      await access.pair();
+      expect(clients).toEqual([]);
+      status = 200;
+      await access.pair();
+      expect(clients).toHaveLength(1);
+    },
+  );
+
   it("never pairs without secure storage", async () => {
     const { access, requests } = setup({ cipher: { ...cipher, available: async () => false } });
     await access.select(origin);
