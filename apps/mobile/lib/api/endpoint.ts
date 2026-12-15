@@ -1,4 +1,4 @@
-import { isPrivateNetworkHost } from "@anviq/contracts";
+import { isPrivateNetworkHost, validateServerOrigin } from "@anviq/contracts";
 import { cancelResponseBody, readBoundedJsonResponse, withAbort } from "@anviq/core";
 import { t } from "@lingui/core/macro";
 import { DEFAULT_API, LOCAL_API } from "./server-config";
@@ -14,24 +14,14 @@ export function defaultApiBase() {
 }
 
 export function normalizeApiBase(input: string): EndpointResult {
-  const trimmed = input.trim();
-  if (!trimmed) return { ok: false, error: t`Enter a server URL` };
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  let parsed: URL;
-  try {
-    parsed = new URL(withScheme);
-  } catch {
-    return { ok: false, error: t`That doesn’t look like a URL` };
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return { ok: false, error: t`Use an http or https URL` };
-  }
-  if (!parsed.hostname) return { ok: false, error: t`That URL is missing a host` };
-  if (parsed.protocol === "http:" && !isPrivateNetworkHost(parsed.hostname)) {
+  const result = validateServerOrigin(input);
+  if (result.ok) return { ok: true, url: result.origin };
+  if (result.reason === "empty") return { ok: false, error: t`Enter a server URL` };
+  if (result.reason === "protocol") return { ok: false, error: t`Use an http or https URL` };
+  if (result.reason === "insecure_public_http") {
     return { ok: false, error: "Public servers need https://" };
   }
-  const url = `${parsed.protocol}//${parsed.host}`;
-  return { ok: true, url };
+  return { ok: false, error: t`That doesn’t look like a URL` };
 }
 
 export function displayApiHost(url: string) {
