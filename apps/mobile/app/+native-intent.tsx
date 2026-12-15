@@ -2,6 +2,7 @@ import {
   MOBILE_MCP_OAUTH_CALLBACK_URL,
   MOBILE_MEETING_CALENDAR_CALLBACK_URL,
 } from "@anviq/contracts";
+import { isMobileServerLinkScreen, mobileServerLinkRoute } from "../lib/api/server-link";
 import { receiveIncomingShare } from "../lib/composer/incoming-share";
 import { closeSettingsSheet, isSettingsLink, linkScreen } from "../lib/settings/settings-sheet";
 
@@ -18,6 +19,10 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
   receiveIncomingShare(isShare, initial);
   // The in-app browser already handed this to the sign-in that opened it; stay put.
   if (browserCallbacks.has(screen)) return "";
+  if (isMobileServerLinkScreen(screen)) {
+    closeSettingsSheet();
+    return mobileServerLinkRoute(path);
+  }
   if (!isSettingsLink(path)) closeSettingsSheet();
   return isShare ? "/share" : path;
 }
