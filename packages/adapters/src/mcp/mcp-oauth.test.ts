@@ -17,7 +17,11 @@ import {
   oauthMaterialSecrets,
   StoredMcpOAuthProvider,
 } from "./mcp-oauth.js";
-import { needsMcpOAuthClient, recordMcpServerHealth } from "./mcp-server-health.js";
+import {
+  MCP_CLIENT_REGISTRATION_REFUSED,
+  needsMcpOAuthClient,
+  recordMcpServerHealth,
+} from "./mcp-server-health.js";
 import { MAX_AUTHORIZATION_URL_LENGTH, McpSession } from "./mcp-transport.js";
 
 afterEach(() => {
@@ -4202,8 +4206,8 @@ describe("MCP sign-in on a loopback redirect", () => {
 
   it("keeps the refusal for a client that cannot read a loopback redirect", async () => {
     const server = loopbackOnlyServer();
-    await expect(server.begin()).rejects.toBeInstanceOf(McpOAuthRefusedError);
-    await expect(server.begin(false)).rejects.toThrow("invalid_redirect_uri");
+    await expect(server.begin()).rejects.toBeInstanceOf(McpOAuthClientRequiredError);
+    await expect(server.begin(false)).rejects.toThrow(MCP_CLIENT_REGISTRATION_REFUSED);
     expect(server.registrations).toEqual([WEB_CALLBACK, WEB_CALLBACK]);
     expect(server.sessions.create).not.toHaveBeenCalled();
   });
@@ -4231,7 +4235,7 @@ describe("MCP sign-in on a loopback redirect", () => {
       }
       return healthy(input, init);
     });
-    await expect(server.begin(true)).rejects.toBeInstanceOf(McpOAuthRefusedError);
+    await expect(server.begin(true)).rejects.toBeInstanceOf(McpOAuthClientRequiredError);
     expect(server.registrations).toEqual(["refused"]);
   });
 
@@ -4265,7 +4269,7 @@ describe("MCP sign-in on a loopback redirect", () => {
         code_challenge_methods_supported: ["S256"],
       });
     });
-    await expect(server.begin(true)).rejects.toBeInstanceOf(McpOAuthRefusedError);
+    await expect(server.begin(true)).rejects.toBeInstanceOf(McpOAuthClientRequiredError);
     expect(server.registrations).toEqual(["refused", "refused"]);
   });
 });

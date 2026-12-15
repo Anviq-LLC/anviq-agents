@@ -10,10 +10,19 @@ const HEALTH_MESSAGE_MAX = 2000;
 export const MCP_DYNAMIC_REGISTRATION_UNSUPPORTED =
   "Incompatible auth server: does not support dynamic client registration";
 
+/** The authorization server turned down our registration (`invalid_client_metadata`, or a redirect
+ * address it does not allow), so only a client registered with it by hand can sign in. */
+export const MCP_CLIENT_REGISTRATION_REFUSED =
+  "This server does not accept automatic sign-in setup. Enter a client ID and secret registered with it.";
+
 /** Whether connecting failed because the server needs a pre-registered OAuth client. */
 export function needsMcpOAuthClient(error: unknown, depth = 0): boolean {
   if (depth > 5 || !(error instanceof Error)) return false;
-  if (error.message.includes(MCP_DYNAMIC_REGISTRATION_UNSUPPORTED)) return true;
+  if (
+    error.message.includes(MCP_DYNAMIC_REGISTRATION_UNSUPPORTED) ||
+    error.message.includes(MCP_CLIENT_REGISTRATION_REFUSED)
+  )
+    return true;
   return needsMcpOAuthClient(error.cause, depth + 1);
 }
 

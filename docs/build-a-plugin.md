@@ -105,23 +105,9 @@ each other and from Anviq Agents' built-in skills.
 4. Sign in if needed. With a bot selected, choose **Use in this bot** for the server, then
    ask the bot to call a real tool. Verify a useful result and any companion skill.
 
-Fix skipped parts before submitting. A valid config does not prove that tool calls or
+Fix skipped parts before sharing the repository. A valid config does not prove that tool calls or
 sign-in work. Installed content is pinned to a commit; if files change during preview,
 preview again.
-
-### 5. Submit to the marketplace
-
-1. Open [Submit a plugin](https://anviq.net/plugins/submit/), also linked from Integrations.
-2. Enter your email, plugin name, HTTPS logo URL, public GitHub repository or folder URL,
-   description, and testing instructions. A website URL is optional.
-3. Explain how to exercise the tools and authentication without including real credentials.
-   Check **I've tested this plugin in Anviq Agents and it works**, then choose **Submit plugin**.
-
-Every submission is reviewed and the result is emailed to you. Approval checks the plugin
-preview and remote endpoint safety, requires at least one skill or MCP server, and refuses
-unsupported or invalid parts. Approval lists the exact commit reviewed; later pushes do not
-automatically update the listing. Test changes and resubmit through the same form.
-The [submission API reference](https://anviq.net/plugins/submit.md) covers submitting by API.
 
 ## Skills-only plugins
 

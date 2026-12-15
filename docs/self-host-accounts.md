@@ -17,7 +17,7 @@ server integration credentials, or deployment updates, and cannot read deploymen
 
 There is no app-admin role, first-user privilege, or `ADMINS` list. Workspace owners manage only their own workspace.
 
-`ANVIQ_ADMIN_EMAILS` names accounts, comma-separated, that review plugin submissions, add stdio
+`ANVIQ_ADMIN_EMAILS` names accounts, comma-separated, that add stdio
 MCP servers ([integrations](self-host-integrations.md)), and, on deployments that sell model
 credits, give free access at `/admin/access`. An account counts only once its email is verified.
 It grants nothing else.

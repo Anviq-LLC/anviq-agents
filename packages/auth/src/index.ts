@@ -88,12 +88,6 @@ export {
   spaceInvitationEmail,
 } from "./organization-invitation-email.js";
 export { passkeyRelyingParty } from "./passkey.js";
-export {
-  integrationClaimConfirmEmail,
-  pluginSubmissionAdminEmail,
-  pluginSubmissionReceivedEmail,
-  pluginSubmissionReviewedEmail,
-} from "./plugin-submission-email.js";
 export { referralEmail } from "./referral-email.js";
 export type { SocialAuthConfig } from "./social.js";
 export { publicSignInProviders, socialAuthFromFields } from "./social.js";

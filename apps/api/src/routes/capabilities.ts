@@ -14,11 +14,10 @@ import {
 } from "@anviq/adapters";
 import type { Actor } from "@anviq/contracts";
 import { ConnectionSetupError } from "@anviq/contracts";
-import { ClientError, comparePlugins, containsSecret, matchesPluginQuery } from "@anviq/core";
+import { ClientError, containsSecret } from "@anviq/core";
 import type { Prisma } from "@anviq/db";
 import { AVAILABILITY_SELECT, availableInSpace, itemSecretIn, spaceAvailability } from "@anviq/db";
 import { ORPCError } from "@orpc/server";
-import { requireAdmin } from "../auth/admins.js";
 import { assertMcpRemoteEndpoint, mayUsePrivateEndpoint } from "../integrations/mcp-servers.js";
 import {
   installConfig,
@@ -27,11 +26,6 @@ import {
   rethrowUnlessPluginSourceFailed,
   setPluginParts,
 } from "../integrations/plugin-installs.js";
-import {
-  approvedPluginEntries,
-  listPluginSubmissions,
-  reviewPluginSubmission,
-} from "../integrations/plugin-submissions.js";
 import type { RouterContext } from "./context.js";
 
 export function capabilitiesRoutes(ctx: RouterContext) {
@@ -75,27 +69,7 @@ export function capabilitiesRoutes(ctx: RouterContext) {
   return {
     marketplace: {
       catalog: authed.marketplace.catalog.handler(async ({ input }) => {
-        const [catalog, approved] = await Promise.all([
-          pluginMarketplace.catalog(input.query),
-          approvedPluginEntries(deps.prisma),
-        ]);
-        // A plugin also listed by another registry shows once, as the version we reviewed.
-        const reviewed = new Set(approved.map((entry) => entry.installedSource));
-        return {
-          ...catalog,
-          entries: [
-            ...approved.filter((entry) => matchesPluginQuery(entry, input.query)),
-            ...catalog.entries.filter((entry) => !reviewed.has(entry.installedSource)),
-          ].sort(comparePlugins),
-        };
-      }),
-      submissions: authed.marketplace.submissions.handler(async ({ context, input }) => {
-        await requireAdmin(deps, context.actor.userId);
-        return listPluginSubmissions(deps.prisma, input.status);
-      }),
-      review: authed.marketplace.review.handler(async ({ context, input }) => {
-        await requireAdmin(deps, context.actor.userId);
-        return reviewPluginSubmission(deps, input, context.signal);
+        return pluginMarketplace.catalog(input.query);
       }),
     },
     capabilities: {
