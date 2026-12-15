@@ -857,10 +857,10 @@ describe("synthesizeVoice", () => {
 
 describe("voiceCredentialPlaintext", () => {
   it("keeps a hosted provider's key as the secret and requires one", () => {
-    expect(voiceCredentialPlaintext({ provider: "openai", plaintext: "sk-test-key" })).toBe(
-      "sk-test-key",
+    expect(voiceCredentialPlaintext({ provider: "elevenlabs", plaintext: "el-test-key" })).toBe(
+      "el-test-key",
     );
-    expect(() => voiceCredentialPlaintext({ provider: "openai", plaintext: "  " })).toThrow(
+    expect(() => voiceCredentialPlaintext({ provider: "elevenlabs", plaintext: "  " })).toThrow(
       "Enter an API key.",
     );
   });
@@ -875,7 +875,10 @@ describe("voiceCredentialPlaintext", () => {
     expect(() => voiceCredentialPlaintext({ provider: "xai", plaintext: "short" })).toThrow(
       "Enter an API key.",
     );
-    expect(() => voiceCredentialPlaintext({ provider: "openai", plaintext: "" })).toThrow(
+    expect(voiceCredentialPlaintext({ provider: "openai", plaintext: "" })).toBe(
+      adapters.MODEL_CONNECTION_VOICE_SECRET,
+    );
+    expect(() => voiceCredentialPlaintext({ provider: "elevenlabs", plaintext: "" })).toThrow(
       "Enter an API key.",
     );
   });
@@ -1007,7 +1010,7 @@ describe("voiceCredentialHasKey", () => {
     const hosted = depsWith({ "voice-secret": adapters.MODEL_CONNECTION_VOICE_SECRET });
     expect(
       await voiceCredentialHasKey(hosted.deps, actor, {
-        provider: "openai",
+        provider: "elevenlabs",
         secretId: "voice-secret",
       }),
     ).toBe(true);
@@ -1042,11 +1045,14 @@ describe("accountVoiceCatalog", () => {
     const connected = await catalogFor([xaiModelCredential]);
     expect(connected.linkable).toEqual([["xai", true]]);
 
-    for (const credentials of [[], [{ ...xaiModelCredential, provider: "openai" }]]) {
-      const other = await catalogFor(credentials);
-      expect(other.ids).toContain("xai");
-      expect(other.linkable).toEqual([]);
-    }
+    const none = await catalogFor([]);
+    expect(none.ids).toContain("xai");
+    expect(none.linkable).toEqual([]);
+
+    // A connection to another provider links that provider's voice, never xAI's.
+    const openai = await catalogFor([{ ...xaiModelCredential, provider: "openai" }]);
+    expect(openai.ids).toContain("xai");
+    expect(openai.linkable).toEqual([["openai", true]]);
   });
 });
 
