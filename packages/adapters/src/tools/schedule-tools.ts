@@ -1174,7 +1174,10 @@ export async function updateScheduleFromTool(
         ? {}
         : { userId: input.userId, watchState: Prisma.DbNull }),
       ...(name === undefined ? {} : { name }),
-      ...(prompt === undefined ? {} : { prompt }),
+      // The prompt is sealed under its owner, so a takeover writes it again for the new one.
+      ...(prompt === undefined && existing.userId === input.userId
+        ? {}
+        : { prompt: prompt ?? existing.prompt }),
       ...(inChat === undefined ? {} : { inChat }),
       ...(timingChanged ? { crons, timezone, active, nextRunAt } : {}),
       ...(eventsChanged ? events : {}),

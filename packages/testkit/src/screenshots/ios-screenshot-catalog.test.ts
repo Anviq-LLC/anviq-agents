@@ -12,14 +12,15 @@ const catalogDir = path.join(mobileDir, "e2e", "ios-screenshots");
 
 /** Screens the catalog cannot reach yet, and why. Capture one and remove it here. */
 const UNCOVERED: Record<string, string> = {
+  "integration-settings": "no catalog flow opens it yet",
   "integration-setup": "redirects to Integrations",
+  "memory-graph": "no catalog flow opens it yet",
+  "memory-history": "no catalog flow opens it yet",
   "meeting-calendar": "the catalog fixtures do not enable a meeting calendar",
   "meeting-transcript": "the catalog fixtures produce no meeting transcripts",
   meetings: "the catalog fixtures do not enable a meeting provider",
   "model-settings": "opens only for a model the catalog cannot describe; the fixtures connect none",
   share: "Android only: iOS has no share extension yet",
-  team: "team screens require organization invite fixtures",
-  "team-detail": "team screens require organization invite fixtures",
 };
 
 /** Route names under app/, without route groups, layouts, or Expo Router hooks. */

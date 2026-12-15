@@ -50,6 +50,11 @@ function dropsReference(operation: string, input: Mutation): boolean {
     .some((value) => value !== undefined && "ciphertext" in value);
 }
 
+/** Integration settings are sealed under a record id prefixed by their kind. */
+function isIntegrationConfig(model: string): boolean {
+  return model === "IntegrationProviderConfig" || model === "UserIntegrationProviderConfig";
+}
+
 function cleanupOf(row: Candidate): SecretCleanup {
   return { kind: "secret_tables", recordId: row.id, ref: row.ciphertext };
 }
@@ -239,7 +244,7 @@ export function withSecretPersistence(
         const rowId = typeof key === "string" ? key : undefined;
         const id = String(rowId ?? "secret");
         written.push({
-          id: model === "IntegrationProviderConfig" ? `integration-provider:${id}` : id,
+          id: isIntegrationConfig(model) ? `integration-provider:${id}` : id,
           ciphertext: value.ciphertext,
           rowId,
         });
@@ -262,9 +267,7 @@ export function withSecretPersistence(
           state,
           old.map((row) =>
             cleanupOf(
-              model === "IntegrationProviderConfig"
-                ? { ...row, id: `integration-provider:${row.id}` }
-                : row,
+              isIntegrationConfig(model) ? { ...row, id: `integration-provider:${row.id}` } : row,
             ),
           ),
         );
@@ -306,6 +309,12 @@ export function withSecretPersistence(
       cleanups.push(await secretRows("Secret"), await secretRows("VaultCredential"));
     }
     cleanups.push(await secretRows("BotSecret"));
+    if (model === "User") {
+      const configs = await lockedRows(state, "UserIntegrationProviderConfig", filter);
+      cleanups.push(
+        configs.map((row) => cleanupOf({ ...row, id: `integration-provider:${row.id}` })),
+      );
+    }
     const installs = await lockedRows(state, "MessagingInstallation", filter, "id, ciphertext");
     cleanups.push(
       installs.map((row) => ({

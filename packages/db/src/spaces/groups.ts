@@ -128,6 +128,8 @@ async function assertSpaceBots(
       id: { in: unique },
       spaceId: actor.spaceId,
       archivedAt: null,
+      // A linked bot is a row of its own; naming the column keeps it in the result.
+      linkedFromBotId: undefined,
     },
     select: { id: true, name: true, color: true, avatarSet: true },
   });

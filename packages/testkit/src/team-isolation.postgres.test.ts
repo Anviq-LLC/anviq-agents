@@ -7,9 +7,9 @@ const hasDb = process.env.VERIFY_DATABASE === "1" && Boolean(process.env.DATABAS
 const describeWithDatabase = hasDb ? describe : describe.skip;
 
 /**
- * Inside a team's space, one person's chats with their own bots stay theirs. Neither a fellow
- * member nor the team's owner (the most privileged person in the space) can list, read, search,
- * write to or export them, and there is no setting that changes this.
+ * What a person keeps in their own Personal space stays theirs. Neither a fellow member nor the
+ * team's owner (the most privileged person in the team) can list, read, search, write to or
+ * export it, whether they act in their own space or name hers, and no setting changes this.
  */
 describeWithDatabase("team space isolation", () => {
   let harness: Awaited<ReturnType<typeof createTeamHarness>>["harness"];
@@ -25,7 +25,9 @@ describeWithDatabase("team space isolation", () => {
   beforeAll(async () => {
     const created = await createTeamHarness("team-isolation", ["cy", "ana", "ben"]);
     harness = created.harness;
-    [cy, ana, ben] = created.people as [Person, Person, Person];
+    [cy, ana, ben] = (await Promise.all(
+      created.people.map((person) => created.harness.personal(person)),
+    )) as [Person, Person, Person];
     needle = `needle-${harness.stamp}`;
 
     const bot = await harness.ok<{ id: string }>(ana, "bots/create", {
@@ -126,6 +128,17 @@ describeWithDatabase("team space isolation", () => {
     expect(bots.map((bot) => bot.id)).toContain(anaBotId);
     const messages = await harness.ok(ana, "threads/messages", { botId: anaBotId });
     expect(JSON.stringify(messages)).toContain(needle);
+  });
+
+  it("refuses anyone else who names her space", async () => {
+    for (const person of [ben, cy]) {
+      const named = { ...person, spaceId: ana.spaceId };
+      for (const procedure of ["bots/list", "groups/list", "spaces/list", "memory/list"]) {
+        await harness.denied(named, procedure, {}, needle);
+      }
+      await harness.denied(named, "threads/messages", { botId: anaBotId }, needle);
+      await harness.denied(named, "search/query", { q: needle }, needle);
+    }
   });
 
   for (const [label, person] of [

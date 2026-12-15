@@ -35,7 +35,7 @@ describe("connections.complete", () => {
           userId: "user-1",
           signal: new AbortController().signal,
         },
-        { recordId: "integration-provider:composio" },
+        { recordId: "integration-provider:composio:user-1" },
       );
       let ref = stored.ref;
       let inTransaction = false;
@@ -56,8 +56,8 @@ describe("connections.complete", () => {
         createdAt: new Date(0),
       };
       const client = {
-        integrationProviderConfig: {
-          findUnique: vi.fn(async () => ({ id: "composio", ciphertext: ref })),
+        userIntegrationProviderConfig: {
+          findUnique: vi.fn(async () => ({ id: "composio:user-1", ciphertext: ref })),
         },
         connection: {
           findFirst: vi.fn(async () => row),
