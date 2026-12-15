@@ -45,6 +45,7 @@ import {
   probeFailureMessage,
   readProbeJson,
   resolveStartupTarget,
+  serverHeadersFor,
 } from "./setup/setup-config.js";
 import {
   clearSetup,
@@ -671,20 +672,29 @@ app.whenReady().then(async () => {
     confirm: (host) => confirmRemoteComputerAccess(host),
     prepareAccess: prepareComputerAccess,
     // The app window's session carries the sign-in for that server; the token never reaches it.
-    fetch: (url, init) =>
-      (desktop.mainWindow && !desktop.mainWindow.isDestroyed()
-        ? desktop.mainWindow.webContents.session
-        : net
+    fetch: (url, init) => {
+      const extra = serverHeadersFor(url, desktop.currentSetup);
+      const merged = new Headers(extra);
+      if (init.headers) {
+        for (const [name, value] of new Headers(init.headers)) merged.set(name, value);
+      }
+      return (
+        desktop.mainWindow && !desktop.mainWindow.isDestroyed()
+          ? desktop.mainWindow.webContents.session
+          : net
       ).fetch(url, {
         ...init,
+        headers: merged,
         bypassCustomProtocolHandlers: true,
-      }),
+      });
+    },
     connect: (origin, token, events) =>
       startUserDeviceClient({
         serverUrl: origin,
         token,
         root: path.join(userDataDir, "computers"),
         screen: hostScreen,
+        headers: serverHeadersFor(origin, desktop.currentSetup),
         ...events,
       }),
   });

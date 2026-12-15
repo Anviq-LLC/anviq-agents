@@ -35,6 +35,7 @@ describe("toVoiceStatus", () => {
       configured: true,
       ready: false,
       transcribe: true,
+      live: false,
       provider: "elevenlabs",
       voiceId: "",
     });
@@ -45,11 +46,20 @@ describe("toVoiceStatus", () => {
     expect(toVoiceStatus({ provider: "cartesia", voiceId: "katie" }).transcribe).toBe(false);
   });
 
+  it("advertises a live session from the catalog once a voice is chosen", () => {
+    const live = adapters.listVoiceCatalog().find((entry) => entry.live);
+    expect(live?.id).toBeTruthy();
+    expect(toVoiceStatus({ provider: live!.id, voiceId: "voice" }).live).toBe(true);
+    expect(toVoiceStatus({ provider: live!.id, voiceId: "" }).live).toBe(false);
+    expect(toVoiceStatus({ provider: "cartesia", voiceId: "katie" }).live).toBe(false);
+  });
+
   it("is off when nothing is connected", () => {
     expect(toVoiceStatus(null)).toEqual({
       configured: false,
       ready: false,
       transcribe: false,
+      live: false,
       provider: null,
       voiceId: "",
     });

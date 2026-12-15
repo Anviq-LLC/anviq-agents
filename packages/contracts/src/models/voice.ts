@@ -16,6 +16,8 @@ export const VoiceCatalogEntrySchema = z.object({
   modelConnection: z.boolean().optional(),
   /** The provider can list its voices for one language, so the picker may offer a filter. */
   languages: z.boolean().optional(),
+  /** The provider can hold a live speech session for the whole call. */
+  live: z.boolean().optional(),
 });
 export type VoiceCatalogEntry = z.infer<typeof VoiceCatalogEntrySchema>;
 
@@ -49,7 +51,11 @@ export const VoiceStatusSchema = z.object({
   configured: z.boolean(),
   ready: z.boolean(),
   transcribe: z.boolean(),
+  /** True when a call with this voice stays on a live speech session. */
+  live: z.boolean().default(false),
   provider: z.string().nullable(),
   voiceId: z.string(),
 });
 export type VoiceStatus = z.infer<typeof VoiceStatusSchema>;
+
+export { LIVE_VOICE_PATH } from "./live-voice-path.js";

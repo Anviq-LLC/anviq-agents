@@ -264,7 +264,11 @@ export function createUserDeviceAccess(deps: {
       await consentSaves.get(origin);
       return isAllowed(origin);
     }
-    await decide(origin, answer ? "allowed" : "declined");
+    try {
+      await decide(origin, answer ? "allowed" : "declined");
+    } finally {
+      if (!answer && client?.origin === origin) disconnect();
+    }
     if (answer && current === origin && isAllowed(origin) && deps.prepareAccess)
       void bestEffort(
         "prepare computer app control",
@@ -352,8 +356,9 @@ export function createUserDeviceAccess(deps: {
       });
       if (!response.ok) {
         await response.body?.cancel();
-        // Signed out: the next page load after sign-in tries again.
-        if (response.status !== 401) unavailable.add(origin);
+        // Signed out, rate-limited, or temporary server outage: the next page load tries again.
+        if (response.status !== 401 && response.status !== 429 && response.status < 500)
+          unavailable.add(origin);
         return;
       }
       const body = (await response.json()) as Partial<
@@ -382,7 +387,8 @@ export function createUserDeviceAccess(deps: {
       return;
     }
     paired.set(origin, { deviceId: device.deviceId, userId: device.userId });
-    if (current === origin) start(origin, device.token);
+    if (current === origin && consent.get(origin)?.consent !== "declined")
+      start(origin, device.token);
   }
 
   async function revokeToken(origin: string, token: string) {
@@ -418,7 +424,7 @@ export function createUserDeviceAccess(deps: {
       if (device) {
         paired.set(origin, { deviceId: device.deviceId, userId: device.userId });
         untied.set(origin, device.token);
-        start(origin, device.token);
+        if (consent.get(origin)?.consent !== "declined") start(origin, device.token);
         void tieToSignIn(origin);
       } else {
         paired.delete(origin);
@@ -439,18 +445,33 @@ export function createUserDeviceAccess(deps: {
       if (origin !== current) return;
       if (!allowed) {
         const saving = decide(origin, "declined");
-        if (client?.origin === origin) client.cancelAll();
+        if (client?.origin === origin) {
+          client.cancelAll();
+          disconnect();
+        }
         await saving;
         return;
       }
       const seen = changes.get(origin);
       if (!isAllowed(origin) && !(await ask(origin))) return;
       if (changes.get(origin) !== seen && consent.get(origin)?.consent !== "allowed") return;
+      let savedToken: string | undefined;
+      if (paired.has(origin) && client?.origin !== origin) {
+        const savedDevice = await readPairedDevice(deps.userDataDir, origin, deps.cipher);
+        if (savedDevice) savedToken = savedDevice.token;
+        else paired.delete(origin);
+      }
       unavailable.delete(origin);
       await pairOnce(origin);
       if (!paired.has(origin)) throw new Error("Could not pair this computer");
       if (changes.get(origin) !== seen) return;
       await decide(origin, "allowed");
+      if (current === origin && isAllowed(origin) && client?.origin !== origin) {
+        const token =
+          savedToken ?? (await readPairedDevice(deps.userDataDir, origin, deps.cipher))?.token;
+        if (token && current === origin && isAllowed(origin) && client?.origin !== origin)
+          start(origin, token);
+      }
       if (current === origin && isAllowed(origin) && deps.prepareAccess)
         void bestEffort(
           "prepare computer app control",

@@ -276,17 +276,41 @@ describe("explicit computer targeting", () => {
     },
   );
 
+  it("refuses shell execution against a screen-only computer without sending requests", async () => {
+    const { ctx, call, requests } = setup(async function* () {});
+    ctx.deps.userDevices!.connected = vi.fn(async () => ({
+      deviceId: "this-computer",
+      name: "This computer",
+      platform: "darwin",
+      screenOnly: true,
+    }));
+    const result = await userComputerShell(
+      ctx,
+      call({ command: "pwd", computerId: "this-computer" }),
+    );
+    expect(result).toMatchObject({ error: expect.stringContaining("selected computer") });
+    expect(requests).toEqual([]);
+  });
+
   it("lists only the owner's connected computers, with the omitted-id binding", async () => {
     const { ctx, call } = setup(async function* () {});
     ctx.deps.userDevices!.list = vi.fn(async () => [
       { deviceId: "d1", name: "Laptop", connected: true, bound: false },
       { deviceId: "d2", name: "Desk PC", connected: true, bound: true },
+      {
+        deviceId: "this-computer",
+        name: "This computer",
+        connected: true,
+        bound: false,
+        screenOnly: true,
+      },
       { deviceId: "d3", name: "Offline PC", connected: false },
     ]);
     expect(await userComputerList(ctx, call({}))).toEqual({
       computers: [
         { computerId: "d1", name: "Laptop", bound: false },
         { computerId: "d2", name: "Desk PC", bound: true },
+        { computerId: "this-computer", name: "This computer", bound: false, screenOnly: true },
       ],
     });
     expect(ctx.deps.userDevices!.list).toHaveBeenCalledWith("user-1");

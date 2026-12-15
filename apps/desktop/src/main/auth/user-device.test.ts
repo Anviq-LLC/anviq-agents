@@ -347,14 +347,34 @@ describe("remote computer access", () => {
     expect(access.state(origin)).toEqual({ deviceId: "device-1", allowed: false });
   });
 
-  it("stops running and waiting work, but keeps the connection, when turned off", async () => {
+  it("stops running and waiting work and disconnects when turned off, then reconnects without re-pairing when turned back on", async () => {
     await saveDeviceConsent(userData, origin, { consent: "allowed", userId: null });
-    const { access, clients } = setup();
+    const { access, clients, requests } = setup();
     await access.select(origin);
     await access.pair();
     await access.setAllowed(origin, false);
-    expect(clients).toMatchObject([{ closed: false, cancelled: 1 }]);
+    expect(clients).toMatchObject([{ closed: true, cancelled: 1 }]);
     expect(await clients[0]!.authorize()).toBe(false);
+
+    await access.setAllowed(origin, true);
+    expect(requests.filter(({ url }) => url.endsWith("/pair"))).toHaveLength(1);
+    expect(clients).toHaveLength(2);
+    expect(clients[1]).toMatchObject({ origin, token: "device-token", closed: false });
+    expect(await clients[1]!.authorize()).toBe(true);
+  });
+
+  it("disconnects after Cancel on the native prompt and stays offline on relaunch", async () => {
+    const confirm = vi.fn(async () => false);
+    const { access, clients } = setup({ confirm });
+    await access.select(origin);
+    await access.pair();
+    expect(await clients[0]!.authorize()).toBe(false);
+    expect(clients[0]!.closed).toBe(true);
+
+    const relaunched = setup({ confirm });
+    await relaunched.access.select(origin);
+    expect(relaunched.clients).toHaveLength(0);
+    expect(relaunched.access.state(origin)).toEqual({ deviceId: "device-1", allowed: false });
   });
 
   it("refuses new commands immediately while saving a disabled choice", async () => {
@@ -445,7 +465,7 @@ describe("remote computer access", () => {
           respond = () => resolve(Response.json({ deviceId: "device-1", token: "device-token" }));
         }),
     );
-    const { access } = setup({ fetch, confirm: async () => true });
+    const { access, clients } = setup({ fetch, confirm: async () => true });
     await access.select(origin);
     const turningOn = access.setAllowed(origin, true);
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
@@ -454,6 +474,7 @@ describe("remote computer access", () => {
     await turningOn;
     expect(await readDeviceConsent(userData, origin)).toMatchObject({ consent: "declined" });
     expect(access.state(origin)?.allowed).toBe(false);
+    expect(clients).toHaveLength(0);
   });
 
   it("ignores a page asking for a server it no longer shows", async () => {
@@ -509,6 +530,25 @@ describe("remote computer access", () => {
     await refused.access.pair();
     expect(fetch.mock.calls.filter(([url]) => new URL(url).origin === other)).toHaveLength(1);
   });
+
+  it.each([429, 502, 503])(
+    "retries pairing after a transient HTTP %i response",
+    async (transient) => {
+      let status = transient;
+      const fetch = vi.fn(async (url: string) =>
+        url.endsWith("/api/devices/pair") && status === 200
+          ? Response.json({ deviceId: "device-1", token: "device-token" })
+          : new Response(null, { status }),
+      );
+      const { access, clients } = setup({ fetch });
+      await access.select(origin);
+      await access.pair();
+      expect(clients).toEqual([]);
+      status = 200;
+      await access.pair();
+      expect(clients).toHaveLength(1);
+    },
+  );
 
   it("never pairs without secure storage", async () => {
     const { access, requests } = setup({ cipher: { ...cipher, available: async () => false } });

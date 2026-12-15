@@ -4292,6 +4292,16 @@ describe("user_computer_shell", () => {
     expect(f.offeredTools()).not.toContain("user_computer_list");
   });
 
+  it("still completes run assembly when userDevices.list rejects", async () => {
+    const { gateway } = devices();
+    gateway.list = vi.fn(async () => {
+      throw new Error("transient db error");
+    });
+    const f = fixture({ ...ownRun, userDevices: gateway });
+    await f.run();
+    expect(f.offeredTools()).toContain("user_computer_shell");
+  });
+
   it("lists connected computers without a command approval", async () => {
     const { gateway, requests } = devices();
     gateway.list = async () => [

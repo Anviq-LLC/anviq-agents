@@ -1,4 +1,4 @@
-import { batchNotes, prepareNoteImport } from "@anviq/contracts";
+import { batchNotes, buildNoteTree, buildOwnerTree, prepareNoteImport } from "@anviq/contracts";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -25,12 +25,14 @@ import { queryClient, rpcQuery, useSave } from "../../lib/query/query";
 /** The notes every bot in this space shares, or one bot's own when opened with its id. */
 export default function MemoryScreen() {
   const router = useRouter();
-  const { botId } = useLocalSearchParams<{ botId?: string }>();
+  const { botId, all: allParam } = useLocalSearchParams<{ botId?: string; all?: string }>();
+  const all = allParam === "1" && !botId;
   const target = botId ? ({ scope: "bot", botId } as const) : ({ scope: "user" } as const);
   const sideInsets = useSideInsets();
   const styles = useThemedStyles(createStyles);
   const { t } = useLingui();
-  const read = rpcQuery("memory/list", target);
+  const read = rpcQuery("memory/list", all ? {} : target);
+  const bots = useQuery({ ...rpcQuery("bots/list"), enabled: all }, queryClient).data;
   // A refetch replaces one still running, so a slow earlier read cannot bring back a deleted note.
   const { data: notes, error: failure, refetch } = useQuery(read, queryClient);
   const error = failure ? errorText(failure, t`Could not load memory`) : null;
@@ -95,6 +97,15 @@ export default function MemoryScreen() {
           note.path.toLowerCase().includes(needle) || note.content.toLowerCase().includes(needle),
       )
     : notes;
+  const rows = shown
+    ? all
+      ? buildOwnerTree(
+          shown,
+          new Map((bots ?? []).map((bot) => [bot.id, bot.name])),
+          t`Shared notes`,
+        )
+      : buildNoteTree(shown)
+    : [];
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.screen}>
@@ -124,20 +135,41 @@ export default function MemoryScreen() {
         ) : null}
         {shown?.length ? (
           <SettingsGroup>
-            {shown.map((note) => (
-              <SettingsRow
-                key={note.id}
-                accessibilityRole="button"
-                chevron="right"
-                onPress={() =>
-                  router.push({ pathname: "/memory-note", params: { id: note.id, botId } })
-                }
-                title={note.path}
-              />
-            ))}
+            {rows.map((row) =>
+              row.kind === "folder" ? (
+                <Text
+                  key={row.key}
+                  style={[styles.folder, { paddingStart: 16 + row.depth * 16 }]}
+                  accessibilityRole="header"
+                >
+                  {row.name}
+                </Text>
+              ) : (
+                <SettingsRow
+                  key={row.doc.id}
+                  accessibilityRole="button"
+                  chevron="right"
+                  onPress={() =>
+                    router.push({
+                      pathname: "/memory-note",
+                      params: { id: row.doc.id, botId: row.doc.botId ?? undefined },
+                    })
+                  }
+                  title={row.name}
+                />
+              ),
+            )}
           </SettingsGroup>
         ) : null}
-        {notes ? (
+        {notes && !all && !botId ? (
+          <NativeActionButton
+            fill={false}
+            label={t`Every bot's notes`}
+            onPress={() => router.push({ pathname: "/memory", params: { all: "1" } })}
+            prominence="secondary"
+          />
+        ) : null}
+        {notes && !all ? (
           creating === null ? (
             <>
               <NativeActionButton
@@ -237,6 +269,7 @@ function createStyles() {
       fontSize: 15,
     },
     secondary: { color: native.secondaryLabel, fontSize: 15 },
+    folder: { color: native.secondaryLabel, fontSize: 13, fontWeight: "600", paddingVertical: 8 },
     error: { color: mobileTokens().destructive, fontSize: 13 },
   });
 }

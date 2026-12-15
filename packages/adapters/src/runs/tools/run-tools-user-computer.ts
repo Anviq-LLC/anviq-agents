@@ -45,7 +45,7 @@ const USER_COMPUTER_UNAVAILABLE =
 
 /**
  * Whose own computer this run may reach: the person whose message started it, when they own the
- * bot. Routines, webhooks, channels, other bots and other people's messages reach no one's.
+ * bot. Routines, webhooks, channels, group threads, other bots and other people's messages reach no one's.
  */
 export function userComputerOwner(input: {
   trigger: string;
@@ -152,7 +152,9 @@ async function connectedUserComputer(ctx: RunContext, computerId?: string) {
   const targetId = pinnedId ?? computerId;
   const device =
     owner && devices ? await devices.connected(owner, targetId).catch(() => null) : null;
-  return owner && devices && device ? { owner, devices, deviceId: device.deviceId } : undefined;
+  return owner && devices && device
+    ? { owner, devices, deviceId: device.deviceId, screenOnly: device.screenOnly === true }
+    : undefined;
 }
 
 const TARGET_UNAVAILABLE =
@@ -176,6 +178,7 @@ export async function userComputerList(ctx: RunContext, call: ToolCall) {
       computerId: device.deviceId,
       name: device.name,
       bound: pinnedId ? device.deviceId === pinnedId : device.bound === true,
+      ...(device.screenOnly ? { screenOnly: true } : {}),
     }));
   return call.finish({ computers });
 }
@@ -185,7 +188,7 @@ export async function userComputerShell(ctx: RunContext, call: ToolCall) {
   const target = requestedComputer(call.args);
   if (target.error) return call.finish({ error: target.error });
   const connected = await connectedUserComputer(ctx, target.computerId);
-  if (!connected)
+  if (!connected || connected.screenOnly)
     return call.finish({
       error: target.computerId ? TARGET_UNAVAILABLE : USER_COMPUTER_UNAVAILABLE,
     });

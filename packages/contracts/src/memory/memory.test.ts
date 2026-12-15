@@ -11,6 +11,7 @@ import {
   splitFrontmatter,
 } from "./memory-links.js";
 import { normalizeMemoryPath } from "./memory-path.js";
+import { buildNoteTree } from "./memory-tree.js";
 
 describe("normalizeMemoryPath", () => {
   it("accepts vault style paths and rejects escapes", () => {
@@ -187,5 +188,24 @@ describe("note limits and names", () => {
       expect(node.x).toBeLessThanOrEqual(264);
       expect(node.y).toBeGreaterThanOrEqual(24);
     }
+  });
+});
+
+describe("buildNoteTree", () => {
+  it("puts a folder row before the notes inside it and nests deeper folders", () => {
+    const rows = buildNoteTree([
+      { path: "b.md" },
+      { path: "People/Ana.md" },
+      { path: "People/Team/Lead.md" },
+      { path: "a.md" },
+    ]);
+    expect(rows.map((row) => [row.kind, row.name, row.depth])).toEqual([
+      ["note", "a.md", 0],
+      ["note", "b.md", 0],
+      ["folder", "People", 0],
+      ["note", "Ana.md", 1],
+      ["folder", "Team", 1],
+      ["note", "Lead.md", 2],
+    ]);
   });
 });

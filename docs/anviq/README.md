@@ -15,6 +15,7 @@ folder.
 | Phone-width layout rules for the web app | [Phone-width layout](./mobile-web.md) | Shared dialogs and overlays |
 | Choosing the computer per conversation | [Choose computer per chat](./choose-computer-per-chat.md) | Private bot composer (`Run on`) |
 | Fleet updates with backup, canary stages and rollback | [Fleet management](../fleet-management.md) | `infra/compose/fleet.sh` |
+| One self-hosted server reachable from web, desktop and mobile | [One server, every device](./self-host-reachability.md) | Self-host reachability guide |
 
 The key custody and fleet rows still live in pages that mix upstream and fork material. They move into this folder
 as they are rewritten.

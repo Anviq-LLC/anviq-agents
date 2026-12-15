@@ -107,6 +107,24 @@ describe("user device client", () => {
     expect(upgrades).toHaveLength(0);
   });
 
+  it("sends custom server headers on upgrade without letting them override authorization", async () => {
+    client = startUserDeviceClient({
+      serverUrl,
+      token,
+      root,
+      onRevoked: revoked,
+      authorize: async () => true,
+      headers: {
+        "cf-access-client-id": "test-client-id",
+        Authorization: "Bearer wrong-token",
+      },
+      retryMs: { min: 20, max: 40 },
+    });
+    await connection();
+    expect(upgrades[0]!.headers["cf-access-client-id"]).toBe("test-client-id");
+    expect(upgrades[0]!.headers.authorization).toBe(`Bearer ${token}`);
+  });
+
   it("authenticates outbound and streams request frames back by id", async () => {
     start();
     const ws = await connection();
