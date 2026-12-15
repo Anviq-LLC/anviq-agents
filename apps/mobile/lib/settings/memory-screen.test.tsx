@@ -9,6 +9,7 @@ import MemoryScreen from "../../app/(settings)/memory";
 import { queryClient } from "../query/query";
 
 const mocks = vi.hoisted(() => ({
+  params: {} as Record<string, string>,
   push: vi.fn(),
   rpc: vi.fn(),
   t: (text: string) => text,
@@ -30,7 +31,7 @@ vi.mock("../api/api", () => ({
 vi.mock("../api/session", () => ({ currentSessionGeneration: () => 1 }));
 vi.mock("expo-router", () => ({
   useRouter: () => ({ push: mocks.push }),
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mocks.params,
   useFocusEffect: (effect: () => (() => void) | undefined) => useEffect(effect, [effect]),
 }));
 vi.mock("react-native-safe-area-context", () => ({
@@ -105,6 +106,7 @@ afterEach(async () => {
   container.remove();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  mocks.params = {};
 });
 
 async function settle() {
@@ -156,4 +158,35 @@ it("keeps the newest list when an earlier load finishes last", async () => {
   await act(async () => finishFirst.resolve([{ id: "old", path: "deleted.md" }]));
   await settle();
   expect(container.textContent).not.toContain("deleted.md");
+});
+
+it("lists every owner's notes under folders when asked for all of them", async () => {
+  mocks.params = { all: "1" };
+  mocks.rpc.mockImplementation(async (method: string) =>
+    method === "bots/list"
+      ? [{ id: "bot-1", name: "Scout" }]
+      : [
+          { id: "a", scope: "user", botId: null, path: "team.md", content: "x", revision: 1 },
+          {
+            id: "b",
+            scope: "bot",
+            botId: "bot-1",
+            path: "People/Ana.md",
+            content: "y",
+            revision: 1,
+          },
+        ],
+  );
+  await render();
+  expect(mocks.rpc).toHaveBeenCalledWith("memory/list", {});
+  expect(container.textContent).toContain("Scout");
+  expect(container.textContent).toContain("People");
+  expect(container.textContent).not.toContain("New note");
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[aria-label="Ana.md"]')?.click(),
+  );
+  expect(mocks.push).toHaveBeenCalledWith({
+    pathname: "/memory-note",
+    params: { id: "b", botId: "bot-1" },
+  });
 });
