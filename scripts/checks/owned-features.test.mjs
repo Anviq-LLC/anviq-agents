@@ -39,6 +39,9 @@ const FEATURES = {
     "apps/api/src/calls/live-voice.ts": ["createLiveVoiceGateway"],
     "apps/web/src/lib/calls/live-call.ts": ["openLiveCall"],
   },
+  "device speech fallback": {
+    "apps/web/src/lib/calls/tts.ts": ["deviceSynthesis"],
+  },
   "demo scenarios": {
     "packages/adapters/src/runtime/demo/demo-scenario.ts": ["loadScenario"],
     "packages/adapters/src/runtime/demo/demo-replies-runtime.ts": ["DemoRepliesRuntime"],

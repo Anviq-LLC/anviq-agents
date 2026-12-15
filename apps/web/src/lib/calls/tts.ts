@@ -40,6 +40,11 @@ const SILENT_CLIP =
 
 type PlaybackEnd = "ended" | "stopped" | "blocked" | "failed";
 
+/** The browser's own voices, used when no voice provider is set up. They need no key or network. */
+function deviceSynthesis(): SpeechSynthesis | undefined {
+  return typeof speechSynthesis === "undefined" ? undefined : speechSynthesis;
+}
+
 /** A clip the browser would not play: autoplay blocked, or audio it cannot decode. */
 class PlaybackError extends Error {
   constructor(readonly blocked: boolean) {
@@ -59,6 +64,8 @@ export class Speaker {
   private queued = 0;
   /** The message the speech under way reads, for the thread to show and stop it. */
   private messageId: string | undefined;
+  /** The speech under way uses the device's voices because no provider is set up. */
+  private onDevice = false;
 
   subscribe(fn: (s: SpeechSnapshot) => void): () => void {
     this.watchers.add(fn);
@@ -174,7 +181,8 @@ export class Speaker {
     const spaceId = opts.spaceId ?? selectedSpaceId();
     return createSpeechFeed<Blob>({
       prepare: (text, signal) => withAbort(this.prepare(text, opts, signal, spaceId), signal),
-      render: (utterance, signal) => this.render(utterance, opts, signal, spaceId),
+      render: (utterance, signal) =>
+        this.onDevice ? Promise.resolve(new Blob()) : this.render(utterance, opts, signal, spaceId),
       play: async (blob, utterance, signal) => {
         this.set({
           status: "speaking",
@@ -182,7 +190,9 @@ export class Speaker {
           messageId: this.messageId,
           caption: utterance,
         });
-        const end = await this.play(blob, signal);
+        const end = this.onDevice
+          ? await this.playOnDevice(utterance, signal)
+          : await this.play(blob, signal);
         if (end === "failed" || end === "blocked") throw new PlaybackError(end === "blocked");
       },
     });
@@ -200,8 +210,13 @@ export class Speaker {
       { text, voiceId: opts.voiceId, botId: opts.botId, scope: opts.scope },
       { signal, context: { spaceId } },
     );
+    this.onDevice = false;
     if (!body.ready) {
-      throw new Error(t`Add a voice provider key and pick a voice in Voice settings.`);
+      if (!deviceSynthesis()) {
+        throw new Error(t`Add a voice provider key and pick a voice in Voice settings.`);
+      }
+      this.onDevice = true;
+      return [text];
     }
     return body.utterances ?? [];
   }
@@ -249,6 +264,29 @@ export class Speaker {
     } finally {
       deadline.dispose();
     }
+  }
+
+  private playOnDevice(text: string, signal: AbortSignal): Promise<PlaybackEnd> {
+    return new Promise((resolve) => {
+      const synthesis = deviceSynthesis();
+      if (!synthesis || signal.aborted) return resolve(synthesis ? "stopped" : "failed");
+      const utterance = new SpeechSynthesisUtterance(text);
+      let settled = false;
+      const done = (end: PlaybackEnd) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", stopped);
+        if (this.settlePlayback === done) this.settlePlayback = null;
+        if (end === "stopped") synthesis.cancel();
+        resolve(end);
+      };
+      const stopped = () => done("stopped");
+      signal.addEventListener("abort", stopped);
+      this.settlePlayback = done;
+      utterance.onend = () => done("ended");
+      utterance.onerror = () => done("failed");
+      synthesis.speak(utterance);
+    });
   }
 
   private play(blob: Blob, signal: AbortSignal): Promise<PlaybackEnd> {

@@ -17,6 +17,9 @@ pick a **Provider** and add its **API key**:
 - **macOS** uses the voices installed on the Mac running your server, with no key. It appears only
   when the server runs on a Mac.
 
+Without a provider, replies are read aloud with your browser's or the desktop app's own voices, and
+the phone app uses the device voice. Nothing leaves the device and no key is needed.
+
 Then choose a **Voice**, and use **Hear a sample** to check it. **Speech model** and
 **Transcription model** let you pick the provider's models.
 
