@@ -59,6 +59,12 @@ const FEATURES = {
     "apps/web/src/pages/shell/composer/composer-computer-picker.tsx": ["ComposerComputerPicker"],
     "apps/mobile/components/composer/composer-computer-chip.tsx": ["ComputerChip"],
   },
+  "desktop server-only setup": {
+    "apps/desktop/src/main/setup/setup-config.ts": ["resolveStartupTarget"],
+    "apps/desktop/src/setup-renderer/setup.html": [
+      "Connect to a server you or your team already run.",
+    ],
+  },
 };
 
 for (const [feature, files] of Object.entries(FEATURES)) {

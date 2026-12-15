@@ -186,13 +186,9 @@ describe("server request headers", () => {
 describe("startup target", () => {
   const saved = { mode: "existing", serverUrl: "https://anviq.example.com" } as const;
 
-  it("opens Anviq Agents Cloud on a first launch", () => {
-    expect(resolveStartupTarget({})).toEqual({
-      kind: "app",
-      url: ANVIQ_CLOUD_URL,
-      source: "cloud",
-    });
-    expect(resolveStartupTarget({ saved: null })).toMatchObject({ source: "cloud" });
+  it("opens setup on a first launch so the person enters their server address", () => {
+    expect(resolveStartupTarget({})).toEqual({ kind: "setup" });
+    expect(resolveStartupTarget({ saved: null })).toEqual({ kind: "setup" });
   });
 
   it("opens the saved instance on later launches", () => {
