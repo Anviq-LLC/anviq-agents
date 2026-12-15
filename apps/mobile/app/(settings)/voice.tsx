@@ -405,6 +405,7 @@ export default function VoiceSettings() {
         configured: true,
         ready: Boolean(connected.voiceId),
         transcribe: Boolean(selected.transcribe),
+        live: Boolean(selected.live && connected.voiceId),
         provider: connected.provider,
         voiceId: connected.voiceId ?? "",
       };
