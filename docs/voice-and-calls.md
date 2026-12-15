@@ -39,6 +39,9 @@ Choose **Call** at the top of the chat to talk with the bot in real time. During
 **Mute**, open the **Transcript**, minimize the call and keep using the app, or **Hang up**. The
 transcript stays in the chat afterwards.
 
+When the connected voice can hold a live session, the call stays on that session, including while
+it looks things up. Other voices still take a turn at a time.
+
 Bots can call you too: ask "call me at 5 to go over the day", or a bot may call when you've missed
 the same reminder several times. You'll see that the bot is calling you; answer or **Decline**. A
 missed call shows **Call back** in the chat.

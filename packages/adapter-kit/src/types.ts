@@ -944,6 +944,57 @@ export interface VoiceCapabilities {
   transcribe: boolean;
   /** The provider can filter its listed voices by language. */
   languages?: boolean;
+  /** The provider can hold a live speech session for a whole call. */
+  live?: boolean;
+}
+
+/** A function the live session asks the server to run. The provider runs its own tools. */
+export interface LiveVoiceFunctionTool {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface LiveVoiceFunctionCall {
+  callId: string;
+  name: string;
+  arguments: string;
+}
+
+export interface LiveVoiceFunctionResult {
+  output: string;
+  /** False ends the turn without asking the model to speak again. */
+  continue?: boolean;
+}
+
+export interface LiveVoiceHandlers {
+  /** PCM16 little-endian mono at the session sample rate. */
+  audio(pcm: Uint8Array): void;
+  transcript(role: "user" | "assistant", text: string, final: boolean): void;
+  /** The caller started speaking. Stop playback. */
+  interrupt(): void;
+  functionCall(call: LiveVoiceFunctionCall): Promise<LiveVoiceFunctionResult>;
+  /** The provider socket is up and will accept audio. */
+  ready(): void;
+  error(error: Error): void;
+  close(): void;
+}
+
+export interface OpenLiveVoice {
+  apiKey: string;
+  voiceId: string;
+  instructions: string;
+  tools?: LiveVoiceFunctionTool[];
+  signal?: AbortSignal;
+  handlers: LiveVoiceHandlers;
+}
+
+export interface LiveVoiceSession {
+  readonly sampleRate: number;
+  sendAudio(pcm: Uint8Array): void;
+  /** Speak this line once, as given, before the conversation continues. */
+  speak(text: string): void;
+  close(): void;
 }
 
 export interface VoiceVerifyResult {

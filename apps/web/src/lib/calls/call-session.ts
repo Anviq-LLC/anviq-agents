@@ -39,6 +39,8 @@ import { recheckSessionOnUnauthorized, rpc } from "../query/rpc.js";
 import { errorText } from "../query/user-error";
 import { pickUp } from "./call-pickup.js";
 import { dictation, usesServerDictation } from "./dictation.js";
+import type { LiveCallHandle } from "./live-call.js";
+import { openLiveCall } from "./live-call.js";
 import { speaker } from "./tts.js";
 
 /** `ringing` until the call picks up; the rest describe the conversation. */
@@ -85,6 +87,7 @@ let leaving = false;
 let callId = "";
 /** Cancels the ringing of a call that is hung up before it picks up. */
 let pickup: AbortController | null = null;
+let liveCall: LiveCallHandle | null = null;
 /** The bot's opening is playing: nothing else is spoken and the mic waits for it. */
 let openingPending = false;
 /** Requests for this call that must persist before its server-side hang-up. */
@@ -165,6 +168,9 @@ export function startCall(call: {
   botColor?: string;
   botAvatarSet?: BotAvatarSet;
   transcribe?: boolean;
+  /** The connected voice can hold the whole call on one live session. */
+  live?: boolean;
+  spaceId?: string | null;
   /** The bot called and the user picked up: no ringing, and the bot speaks first. */
   answered?: { callId: string; opening: string };
 }): void {
@@ -197,6 +203,21 @@ export function startCall(call: {
     heard: "",
     exchanges: [],
   };
+  const ringingCallId = callId;
+  const opening = call.answered?.opening.trim() ?? "";
+  if (call.live) {
+    beginLive(
+      {
+        botId: call.botId,
+        spaceId: call.spaceId ?? null,
+        opening,
+        answered: Boolean(call.answered),
+      },
+      ringingCallId,
+    );
+    emit();
+    return;
+  }
   unsubSpeech = speaker.subscribe((speech) => {
     if (!state || state.phase === "ringing") return;
     if (openingPending && speech.status === "idle") openingPending = false;
@@ -238,8 +259,6 @@ export function startCall(call: {
   emit();
   const ringing = new AbortController();
   pickup = ringing;
-  const ringingCallId = callId;
-  const opening = call.answered?.opening.trim() ?? "";
   void pickUp(ringing.signal, { ring: !call.answered }).then(() => {
     if (ringing.signal.aborted || !state || callId !== ringingCallId) return;
     pickup = null;
@@ -261,6 +280,44 @@ export function startCall(call: {
       openingPending = false;
       void listen();
     });
+  });
+}
+
+function beginLive(
+  call: { botId: string; spaceId: string | null; opening: string; answered: boolean },
+  ringingCallId: string,
+): void {
+  const session = openLiveCall({
+    botId: call.botId,
+    callId: ringingCallId,
+    spaceId: call.spaceId,
+    ...(call.opening ? { opening: call.opening } : {}),
+    onPatch: (patch) => set(patch),
+    onExchange: (role, text) => {
+      if (!state) return;
+      const last = state.exchanges.at(-1);
+      if (last?.role === role && last.text === text) return;
+      set({ exchanges: [...state.exchanges, { role, text }] });
+    },
+    onHangUp: () => {
+      if (!state) return;
+      botEndedCall = true;
+      endCall();
+    },
+    onError: (message) => set({ caption: message }),
+  });
+  liveCall = session;
+  const ringing = new AbortController();
+  pickup = ringing;
+  void pickUp(ringing.signal, { ring: !call.answered }).then(() => {
+    if (ringing.signal.aborted || !state || callId !== ringingCallId) return;
+    pickup = null;
+    set({
+      phase: "listening",
+      connectedAt: Date.now(),
+      ...(call.opening ? { exchanges: [{ role: "bot", text: call.opening }] } : {}),
+    });
+    session.connect();
   });
 }
 
@@ -294,6 +351,8 @@ export function endCall(): void {
 
 /** Stops the call on this device only. */
 function dropCall(): void {
+  liveCall?.stop();
+  liveCall = null;
   pickup?.abort();
   pickup = null;
   openingPending = false;
@@ -424,6 +483,10 @@ export function toggleMute(): void {
   if (!state) return;
   const muted = !state.muted;
   set({ muted });
+  if (liveCall) {
+    liveCall.setMuted(muted);
+    return;
+  }
   if (muted) {
     dictation.stop("cancel");
     micOpen = false;

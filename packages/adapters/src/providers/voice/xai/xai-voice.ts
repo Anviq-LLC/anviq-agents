@@ -1,6 +1,7 @@
 import type {
   AdapterContext,
   AdapterDescriptor,
+  OpenLiveVoice,
   SpeechClip,
   VoiceCapabilities,
   VoiceInfo,
@@ -22,6 +23,7 @@ import {
   voiceUnreachable,
 } from "../../../voice/voice-http.js";
 import type { VoiceProviderDefinition } from "../../../voice/voice-provider-descriptor.js";
+import { openXaiLiveVoice } from "./xai-live.js";
 
 export const XAI_VOICE_PROVIDER_ID = "xai";
 const TRANSCRIPTION_MODEL = "grok-voice-transcribe-2.0";
@@ -38,7 +40,7 @@ export class XaiVoiceProvider implements VoiceProvider {
       id: XAI_VOICE_PROVIDER_ID,
       contractVersion: "1",
       adapterVersion: "0.1.0",
-      capabilities: { catalog: true, synthesize: true, transcribe: true },
+      capabilities: { catalog: true, synthesize: true, transcribe: true, live: true },
     };
   }
 
@@ -148,6 +150,10 @@ export class XaiVoiceProvider implements VoiceProvider {
         : {}),
     };
   }
+
+  openLive(request: OpenLiveVoice) {
+    return openXaiLiveVoice(request);
+  }
 }
 
 /** Normalize xAI's account statuses only at its adapter boundary. */
@@ -170,6 +176,7 @@ export const xaiVoice: VoiceProviderDefinition = {
     name: "xAI",
     description: "Expressive Grok voices and transcription, with a key or a Grok sign-in.",
     transcribe: true,
+    live: true,
     modelConnection: true,
   },
   create: () => new XaiVoiceProvider(),

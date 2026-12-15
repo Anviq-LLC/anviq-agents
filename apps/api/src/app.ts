@@ -156,6 +156,7 @@ import { createAuthResponseAudit } from "./auth/security-audit.js";
 import { endUserDeviceSession, mountUserDeviceRoutes } from "./auth/user-devices.js";
 import { createBillingService } from "./billing/billing.js";
 import { mountBillingRoutes } from "./billing/billing-webhook.js";
+import { createLiveVoiceGateway } from "./calls/live-voice.js";
 import { createSpeechSummarizer } from "./calls/speech-summary.js";
 import { mountVoiceHttpRoutes } from "./calls/voice.js";
 import { homeRetentionSweep } from "./computers/home-retention.js";
@@ -1306,6 +1307,14 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     ),
   );
 
+  const liveVoice = createLiveVoiceGateway({
+    prisma,
+    secrets,
+    env,
+    events,
+    phoneCallsEnabled: env.phoneCallsEnabled,
+    authenticate: sessionActor,
+  });
   let stopped: Promise<void> | undefined;
   return {
     app,
@@ -1321,7 +1330,14 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     runtime,
     awaitIdle: inMemoryJobs ? () => inMemoryJobs.awaitIdle() : undefined,
     backgroundFailures: inMemoryJobs ? () => inMemoryJobs.failureCounts() : undefined,
-    handleUpgrade: userDeviceHub?.handleUpgrade,
+    handleUpgrade: (request, socket, head) => {
+      if (liveVoice.handleUpgrade(request, socket, head)) return;
+      if (userDeviceHub) {
+        userDeviceHub.handleUpgrade(request, socket, head);
+        return;
+      }
+      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+    },
     stop: (options = {}) => {
       if (!options.letRunsFinish) runDrain.end();
       stopped ??= (async () => {
@@ -1338,6 +1354,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         const requestsSettled = settleWithTimeout(inFlight.settled(), REQUEST_DRAIN_MS);
         auth.disposeOidcDiscovery();
         await userDeviceHub?.close();
+        await liveVoice.close();
         await oauthLogins.abortAll();
         await stopReferralEmails?.();
         await stopHomeRetention?.();

@@ -68,9 +68,14 @@ describe("createVoiceProvider", () => {
     ]);
     expect(createVoiceProvider("elevenlabs").describe().id).toBe("elevenlabs");
     expect(createVoiceProvider("openai").describe().capabilities.transcribe).toBe(true);
+    expect(createVoiceProvider("openai").describe().capabilities.live).toBe(true);
+    expect(voiceCatalogEntry("openai")?.live).toBe(true);
     expect(createVoiceProvider("cartesia").describe().capabilities.transcribe).toBe(false);
     expect(createVoiceProvider("fish-audio").describe().capabilities.transcribe).toBe(true);
     expect(createVoiceProvider("openai-compatible").describe().capabilities.transcribe).toBe(true);
+    expect(createVoiceProvider("xai").describe().capabilities.live).toBe(true);
+    expect(voiceCatalogEntry("xai")?.live).toBe(true);
+    expect(createVoiceProvider("cartesia").describe().capabilities.live).toBeUndefined();
     expect(voiceCatalogEntry("openai")?.modelConnection).toBe(true);
     expect(voiceCatalogEntry("cartesia")?.modelConnection).toBeUndefined();
     expect(isVoiceProviderId("elevenlabs")).toBe(true);

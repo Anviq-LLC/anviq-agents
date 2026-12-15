@@ -1,19 +1,23 @@
 import { isIP } from "node:net";
+import { LIVE_VOICE_PATH } from "@anviq/contracts/live-voice";
 import { USER_DEVICE_CONNECT_PATH } from "@anviq/contracts/user-devices";
 import type { ProxyOptions } from "vite";
 import { appendForwardedFor } from "./forwarded-for.js";
 
 /** Vite treats a proxy key starting with `^` as a pattern for the request's path and query. */
 export const DEVICE_SOCKET = `^${USER_DEVICE_CONNECT_PATH}(?:\\?|$)`;
+/** Live calls hold a socket on this path, anchored so a prefix match cannot upgrade every API route. */
+export const LIVE_VOICE_SOCKET = `^${LIVE_VOICE_PATH}(?:\\?|$)`;
 
 /**
  * What the web server forwards to the API, keyed the way Vite's proxy matches: a prefix, or a
- * pattern when the key starts with `^`. True marks the only route that forwards upgrades: a
- * user's own computer keeps its device socket open there, so it is anchored to the exact path.
+ * pattern when the key starts with `^`. True marks a route that forwards upgrades. Each one is
+ * anchored to its exact path so a prefix such as `/api` does not upgrade every request.
  */
 export const API_ROUTES: Readonly<Record<string, boolean>> = {
   "/api": false,
   [DEVICE_SOCKET]: true,
+  [LIVE_VOICE_SOCKET]: true,
   "/rpc": false,
   // Native app domain association, served by the API from deployment settings.
   "/.well-known/apple-app-site-association": false,
