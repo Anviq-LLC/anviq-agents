@@ -356,8 +356,9 @@ export function createUserDeviceAccess(deps: {
       });
       if (!response.ok) {
         await response.body?.cancel();
-        // Signed out: the next page load after sign-in tries again.
-        if (response.status !== 401) unavailable.add(origin);
+        // Signed out, rate-limited, or temporary server outage: the next page load tries again.
+        if (response.status !== 401 && response.status !== 429 && response.status < 500)
+          unavailable.add(origin);
         return;
       }
       const body = (await response.json()) as Partial<
