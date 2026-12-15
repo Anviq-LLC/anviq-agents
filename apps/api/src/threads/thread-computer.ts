@@ -16,18 +16,20 @@ export async function setThreadComputer(
     throw new ClientError("FORBIDDEN", "Only the bot owner can choose a computer");
   }
   if (input.deviceId !== null) {
-    const found = deps.userDevices
-      ? (await deps.userDevices.list(actor.userId)).some(
-          (entry) => entry.deviceId === input.deviceId,
-        )
-      : Boolean(
-          await runAsSystem("verify selected user device", () =>
-            deps.prisma.userDevice.findFirst({
-              where: { id: input.deviceId!, userId: actor.userId, revokedAt: null },
-              select: { id: true },
-            }),
+    const stored = await runAsSystem("verify selected user device", () =>
+      deps.prisma.userDevice.findFirst({
+        where: { id: input.deviceId!, userId: actor.userId, revokedAt: null },
+        select: { id: true },
+      }),
+    );
+    const found =
+      Boolean(stored) ||
+      Boolean(
+        deps.userDevices &&
+          (await deps.userDevices.list(actor.userId)).some(
+            (entry) => entry.deviceId === input.deviceId,
           ),
-        );
+      );
     if (!found) {
       throw new ClientError("NOT_FOUND", "Computer not found");
     }

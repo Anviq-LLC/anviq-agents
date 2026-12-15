@@ -78,22 +78,22 @@ describe("setThreadComputer", () => {
     expect(threadUpdate).not.toHaveBeenCalled();
   });
 
-  it("validates against the userDevices gateway when provided", async () => {
+  it("falls back to the userDevices gateway for non-DB devices like local host", async () => {
     const { deps, deviceFindFirst, threadUpdate } = setup("user-1", null);
     const list = vi
       .fn()
-      .mockResolvedValue([{ deviceId: "emulated-device", name: "Fixture Mac", connected: true }]);
+      .mockResolvedValue([{ deviceId: "this-computer", name: "This computer", connected: true }]);
     await expect(
       setThreadComputer({ ...deps, userDevices: { list } }, actor, {
         botId: "bot-1",
-        deviceId: "emulated-device",
+        deviceId: "this-computer",
       }),
-    ).resolves.toEqual({ ok: true, computerDeviceId: "emulated-device" });
+    ).resolves.toEqual({ ok: true, computerDeviceId: "this-computer" });
+    expect(deviceFindFirst).toHaveBeenCalledOnce();
     expect(list).toHaveBeenCalledWith("user-1");
-    expect(deviceFindFirst).not.toHaveBeenCalled();
     expect(threadUpdate).toHaveBeenCalledWith({
       where: { id: "thread-1" },
-      data: { computerDeviceId: "emulated-device" },
+      data: { computerDeviceId: "this-computer" },
     });
 
     await expect(

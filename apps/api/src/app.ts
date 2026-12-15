@@ -1159,7 +1159,6 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       prisma,
       hub: userDeviceHub,
       devices: userDevices,
-      listDevices: userDevicesOverride ? (userId) => userDevicesOverride.list(userId) : undefined,
       forwardSecret: userDeviceSecret,
       session: async (request) => {
         const found = await readSession(request);

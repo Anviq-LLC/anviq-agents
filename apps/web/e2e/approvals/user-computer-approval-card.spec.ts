@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { createDb, runAsSystem } from "@anviq/db";
 import { expect, test } from "@playwright/test";
 import { captureScreenshot, completeOnboarding, signup } from "../helpers/helpers";
 
@@ -5,6 +7,29 @@ test("asks before running a command on the user's computer", async ({ page }, te
   const stamp = Date.now();
   await signup(page, `user-computer-${stamp}@anviq.test`, "password12", "User Computer");
   await completeOnboarding(page);
+
+  const pairResponse = await page.request.post("/api/devices/pair", {
+    data: { name: "Fixture Mac", platform: "darwin" },
+  });
+  expect(pairResponse.ok()).toBe(true);
+  const { deviceId } = await pairResponse.json();
+  const { prisma, pool } = createDb(process.env.DATABASE_URL!);
+  try {
+    await runAsSystem("seed connected computer for approval card", () =>
+      prisma.userDeviceConnection.create({
+        data: {
+          deviceId,
+          connectionId: randomUUID(),
+          address: "http://127.0.0.1:1",
+          connectedAt: new Date(),
+        },
+      }),
+    );
+  } finally {
+    await prisma.$disconnect();
+    await pool.end();
+  }
+  await page.reload();
 
   const computerSelect = page.getByTestId("composer-computer-select");
   await expect(computerSelect).toBeVisible();
