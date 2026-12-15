@@ -72,7 +72,12 @@ describe("this computer's screen on the desktop app's own server", () => {
       HOST_COMPUTER_DEVICE_ID,
     );
     expect(await gateway().list("user")).toEqual([
-      expect.objectContaining({ deviceId: HOST_COMPUTER_DEVICE_ID, connected: true, bound: true }),
+      expect.objectContaining({
+        deviceId: HOST_COMPUTER_DEVICE_ID,
+        connected: true,
+        bound: true,
+        screenOnly: true,
+      }),
     ]);
   });
 
@@ -150,6 +155,17 @@ describe("this computer's screen on the desktop app's own server", () => {
         ),
       ),
     ).toEqual(["from laptop"]);
+  });
+
+  it("uses the newer timestamp when both a paired computer and local host are enabled", async () => {
+    const earlier = new Date("2026-10-01T00:00:00Z");
+    const paired: UserDeviceGateway = {
+      list: async () => [],
+      connected: async () => null,
+      pairedSince: async () => earlier,
+      request: vi.fn(async function* () {}) as UserDeviceGateway["request"],
+    };
+    expect(await gateway(paired).pairedSince("user")).toEqual(grantedAt);
   });
 
   it("changes nothing off the desktop app's own server", () => {
