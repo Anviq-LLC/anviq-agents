@@ -38,6 +38,14 @@ const FEATURES = {
     "apps/api/src/cli/seed-demo-scenario.ts": ["loadScenario"],
     "infra/preview/start.sh": ["DEMO_SCENARIO"],
   },
+  "mobile server link": {
+    "packages/contracts/src/clients/server-link.ts": [
+      "buildMobileServerLink",
+      "parseMobileServerLink",
+    ],
+    "apps/web/src/components/settings/MobileServerLinkSettings.tsx": ["MobileServerLinkSettings"],
+    "apps/mobile/app/add-server.tsx": ["AddServerScreen"],
+  },
 };
 
 for (const [feature, files] of Object.entries(FEATURES)) {
