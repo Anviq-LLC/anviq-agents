@@ -77,4 +77,30 @@ describe("setThreadComputer", () => {
     ).rejects.toMatchObject({ kind: "NOT_FOUND" });
     expect(threadUpdate).not.toHaveBeenCalled();
   });
+
+  it("validates against the userDevices gateway when provided", async () => {
+    const { deps, deviceFindFirst, threadUpdate } = setup("user-1", null);
+    const list = vi
+      .fn()
+      .mockResolvedValue([{ deviceId: "emulated-device", name: "Fixture Mac", connected: true }]);
+    await expect(
+      setThreadComputer({ ...deps, userDevices: { list } }, actor, {
+        botId: "bot-1",
+        deviceId: "emulated-device",
+      }),
+    ).resolves.toEqual({ ok: true, computerDeviceId: "emulated-device" });
+    expect(list).toHaveBeenCalledWith("user-1");
+    expect(deviceFindFirst).not.toHaveBeenCalled();
+    expect(threadUpdate).toHaveBeenCalledWith({
+      where: { id: "thread-1" },
+      data: { computerDeviceId: "emulated-device" },
+    });
+
+    await expect(
+      setThreadComputer({ ...deps, userDevices: { list } }, actor, {
+        botId: "bot-1",
+        deviceId: "missing-device",
+      }),
+    ).rejects.toMatchObject({ kind: "NOT_FOUND" });
+  });
 });

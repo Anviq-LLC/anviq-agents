@@ -6,6 +6,17 @@ test("asks before running a command on the user's computer", async ({ page }, te
   await signup(page, `user-computer-${stamp}@anviq.test`, "password12", "User Computer");
   await completeOnboarding(page);
 
+  const computerSelect = page.getByTestId("composer-computer-select");
+  await expect(computerSelect).toBeVisible();
+  await computerSelect.click();
+  await Promise.all([
+    page.waitForResponse(
+      (response) => response.url().includes("threads/setComputer") && response.ok(),
+    ),
+    page.getByRole("option", { name: "Fixture Mac", exact: true }).click(),
+  ]);
+  await expect(computerSelect).toContainText("Fixture Mac");
+
   const composer = page.getByPlaceholder(/Message/);
   await composer.fill("run hostname on my computer");
   await page.keyboard.press("Enter");

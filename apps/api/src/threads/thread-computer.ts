@@ -1,3 +1,4 @@
+import type { UserDeviceGateway } from "@anviq/adapters";
 import type { Actor } from "@anviq/contracts";
 import { ClientError } from "@anviq/core";
 import type { PrismaClient } from "@anviq/db";
@@ -6,7 +7,7 @@ import { resolveThreadTarget } from "./thread-target.js";
 
 /** Sets or clears the paired user computer chosen for a private bot conversation. */
 export async function setThreadComputer(
-  deps: { prisma: PrismaClient },
+  deps: { prisma: PrismaClient; userDevices?: Pick<UserDeviceGateway, "list"> },
   actor: Actor,
   input: { botId: string; deviceId: string | null },
 ) {
@@ -15,13 +16,19 @@ export async function setThreadComputer(
     throw new ClientError("FORBIDDEN", "Only the bot owner can choose a computer");
   }
   if (input.deviceId !== null) {
-    const device = await runAsSystem("verify selected user device", () =>
-      deps.prisma.userDevice.findFirst({
-        where: { id: input.deviceId!, userId: actor.userId, revokedAt: null },
-        select: { id: true },
-      }),
-    );
-    if (!device) {
+    const found = deps.userDevices
+      ? (await deps.userDevices.list(actor.userId)).some(
+          (entry) => entry.deviceId === input.deviceId,
+        )
+      : Boolean(
+          await runAsSystem("verify selected user device", () =>
+            deps.prisma.userDevice.findFirst({
+              where: { id: input.deviceId!, userId: actor.userId, revokedAt: null },
+              select: { id: true },
+            }),
+          ),
+        );
+    if (!found) {
       throw new ClientError("NOT_FOUND", "Computer not found");
     }
   }

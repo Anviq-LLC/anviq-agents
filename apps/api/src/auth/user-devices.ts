@@ -29,6 +29,8 @@ export interface UserDeviceRouteDeps {
   prisma: PrismaClient;
   hub: UserDeviceHub;
   devices: UserDevices;
+  /** Optional override for listing devices (used by deterministic E2E emulators). */
+  listDevices?: (userId: string) => Promise<UserDeviceList["devices"]>;
   forwardSecret: string;
   session: (request: Request) => Promise<{ userId: string; sessionId: string } | null>;
   trustedOrigin: (origin: string) => boolean;
@@ -177,7 +179,9 @@ export function mountUserDeviceRoutes(app: Hono, deps: UserDeviceRouteDeps) {
     if (!session) return c.json({ error: "Unauthorized" }, 401);
     await deps.devices.releaseSignedOut(session.userId);
     return c.json({
-      devices: await deps.devices.list(session.userId),
+      devices: deps.listDevices
+        ? await deps.listDevices(session.userId)
+        : await deps.devices.list(session.userId),
     } satisfies UserDeviceList);
   });
 

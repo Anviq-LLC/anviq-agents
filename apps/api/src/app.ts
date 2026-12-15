@@ -554,6 +554,14 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const userDevices = userDeviceHub
     ? new UserDevices({ prisma, forwardSecret: userDeviceSecret, hub: userDeviceHub })
     : undefined;
+  const effectiveUserDevices =
+    userDevicesOverride ??
+    withHostComputerScreen(userDevices, {
+      prisma,
+      sandboxKind: env.sandboxProvider,
+      url: env.sandboxOptions.hostComputerUrl,
+      token: env.sandboxOptions.hostComputerToken,
+    });
   const deviceSessions = {
     prisma,
     devices: userDevices ?? new UserDevices({ prisma, forwardSecret: userDeviceSecret }),
@@ -755,14 +763,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         ? (id: string) => messagingInstallations.isActive(id)
         : undefined,
       cloudAgent,
-      userDevices:
-        userDevicesOverride ??
-        withHostComputerScreen(userDevices, {
-          prisma,
-          sandboxKind: env.sandboxProvider,
-          url: env.sandboxOptions.hostComputerUrl,
-          token: env.sandboxOptions.hostComputerToken,
-        }),
+      userDevices: effectiveUserDevices,
       paymentWallet,
       web,
       stoppingSignal: shutdown.signal,
@@ -882,6 +883,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     pluginMarketplaceRead,
     cloudAgent,
     userCloudAgents,
+    userDevices: effectiveUserDevices,
     paymentWallet,
     codexCatalog,
     prisma,
@@ -1157,6 +1159,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       prisma,
       hub: userDeviceHub,
       devices: userDevices,
+      listDevices: userDevicesOverride ? (userId) => userDevicesOverride.list(userId) : undefined,
       forwardSecret: userDeviceSecret,
       session: async (request) => {
         const found = await readSession(request);

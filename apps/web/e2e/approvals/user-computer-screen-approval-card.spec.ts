@@ -6,6 +6,17 @@ test("asks before using an app on the user's computer", async ({ page }, testInf
   await signup(page, `user-screen-${stamp}@anviq.test`, "password12", "User Screen");
   await completeOnboarding(page);
 
+  const computerSelect = page.getByTestId("composer-computer-select");
+  await expect(computerSelect).toBeVisible();
+  await computerSelect.click();
+  await Promise.all([
+    page.waitForResponse(
+      (response) => response.url().includes("threads/setComputer") && response.ok(),
+    ),
+    page.getByRole("option", { name: "Fixture Mac", exact: true }).click(),
+  ]);
+  await expect(computerSelect).toContainText("Fixture Mac");
+
   const composer = page.getByPlaceholder(/Message/);
   await composer.fill("look at TextEdit on my computer");
   await page.keyboard.press("Enter");
