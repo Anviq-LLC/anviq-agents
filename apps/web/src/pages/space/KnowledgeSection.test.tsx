@@ -1062,3 +1062,39 @@ it("says a note over the size limit is too long when saving it fails", async () 
     await memory.cleanup();
   }
 });
+
+it("keeps the shared-notes explanation to the shared notes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  botsApi.list.mockResolvedValue([
+    { id: "b2", name: "Zed", archivedAt: null },
+    { id: "b1", name: "Ann", archivedAt: null },
+  ] as never);
+  memoryApi.list.mockReset().mockResolvedValue([] as never);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await show(root, <SpaceMemorySection />);
+    expect(host.textContent).toContain("Every bot in this space reads these notes");
+    const picker = host.querySelector<HTMLSelectElement>('[aria-label="Whose notes"]')!;
+    expect([...picker.options].map((option) => option.textContent)).toEqual([
+      "Shared notes",
+      "Ann",
+      "Zed",
+      "Everything",
+    ]);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+        picker,
+        "b1",
+      );
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(host.textContent).not.toContain("Every bot in this space reads these notes");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
