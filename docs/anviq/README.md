@@ -16,6 +16,7 @@ folder.
 | Fleet updates with backup, canary stages and rollback | [Fleet management](../fleet-management.md) | `infra/compose/fleet.sh` |
 | One self-hosted server reachable from web, desktop and mobile | [One server, every device](./self-host-reachability.md) | Self-host reachability guide |
 | Mobile server pairing link and QR code | [Mobile server link](./mobile-server-link.md) | Settings → General → Mobile app |
+| Desktop server-only first-launch setup | [Desktop server setup](./desktop-server-setup.md) | Desktop setup window |
 
 The key custody and fleet rows still live in pages that mix upstream and fork material. They move into this folder
 as they are rewritten.
