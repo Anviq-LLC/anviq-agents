@@ -64,6 +64,7 @@ const FEATURES = {
     "apps/desktop/src/setup-renderer/setup.html": [
       "Connect to a server you or your team already run.",
     ],
+    "apps/web/src/components/settings/DesktopServerSettings.tsx": ["DesktopServerSettings"],
   },
 };
 
