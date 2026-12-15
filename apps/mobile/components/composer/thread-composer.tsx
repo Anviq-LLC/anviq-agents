@@ -41,6 +41,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import type { ComposerComputer } from "../../lib/composer/composer-computer";
 import { useComposerDictation } from "../../lib/composer/composer-dictation";
 import type { ComposerDraftScope } from "../../lib/composer/composer-draft";
 import { readComposerDraft, writeComposerDraft } from "../../lib/composer/composer-draft";
@@ -50,6 +51,7 @@ import type { ComposerSnapshot } from "../../lib/thread/send/thread-feedback";
 import { BotAvatar } from "../bots/bot-avatar";
 import { GlassSurface } from "../native/glass-surface";
 import { NativeSymbol } from "../native/native-symbol";
+import { ComputerChip } from "./composer-computer-chip";
 import { ModelChip, TrailingControls } from "./composer-model-chip";
 import { DictationBar } from "./dictation-bar";
 
@@ -101,6 +103,8 @@ type ThreadComposerProps = {
   onEmptied?: () => void;
   /** The chat's model, shown in the box when the person turned the model picker on. */
   model?: ComposerModel;
+  /** The chat's computer target, shown when the person has paired devices. */
+  computer?: ComposerComputer;
 };
 
 export function ThreadComposer({
@@ -124,6 +128,7 @@ export function ThreadComposer({
   onSlashAction,
   onEmptied,
   model,
+  computer,
 }: ThreadComposerProps) {
   const tokens = useMobileTokens();
   // A mention is plain text in the link blue; it turns bold while a backspace has it selected.
@@ -447,7 +452,7 @@ export function ThreadComposer({
   // bottom margin would leave them high.
   const lineHeight = Math.max(44, emptyRowHeight ?? 22 + 22 * textScale);
   // While dictating, the recording controls take a row under the text.
-  const stacked = recording || (Boolean(model) && wrapped);
+  const stacked = recording || (Boolean(model || computer) && wrapped);
   // Lines the controls up with a single line of text; under the text they center on each other.
   const pillInset = stacked ? 0 : (lineHeight - composerPillStyle.height) / 2;
 
@@ -873,6 +878,13 @@ export function ThreadComposer({
             </DictationBar>
           ) : (
             <TrailingControls stacked={stacked}>
+              {computer ? (
+                <ComputerChip
+                  computer={computer}
+                  full={stacked}
+                  style={{ marginBottom: pillInset }}
+                />
+              ) : null}
               {model ? (
                 <ModelChip
                   model={model}

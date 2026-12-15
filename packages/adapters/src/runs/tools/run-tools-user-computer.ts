@@ -147,8 +147,11 @@ async function lastValue<T>(values: AsyncIterable<T>): Promise<T> {
 async function connectedUserComputer(ctx: RunContext, computerId?: string) {
   const owner = ctx.source.userComputerOwner;
   const devices = ctx.deps.userDevices;
+  const pinnedId = ctx.source.userComputerDeviceId;
+  if (pinnedId && computerId !== undefined && computerId !== pinnedId) return undefined;
+  const targetId = pinnedId ?? computerId;
   const device =
-    owner && devices ? await devices.connected(owner, computerId).catch(() => null) : null;
+    owner && devices ? await devices.connected(owner, targetId).catch(() => null) : null;
   return owner && devices && device
     ? { owner, devices, deviceId: device.deviceId, screenOnly: device.screenOnly === true }
     : undefined;
@@ -168,12 +171,13 @@ export async function userComputerList(ctx: RunContext, call: ToolCall) {
   const owner = ctx.source.userComputerOwner;
   const devices = ctx.deps.userDevices;
   if (!owner || !devices) return call.finish({ error: USER_COMPUTER_UNAVAILABLE });
+  const pinnedId = ctx.source.userComputerDeviceId;
   const computers = (await devices.list(owner))
-    .filter((device) => device.connected)
+    .filter((device) => device.connected && (!pinnedId || device.deviceId === pinnedId))
     .map((device) => ({
       computerId: device.deviceId,
       name: device.name,
-      bound: device.bound === true,
+      bound: pinnedId ? device.deviceId === pinnedId : device.bound === true,
       ...(device.screenOnly ? { screenOnly: true } : {}),
     }));
   return call.finish({ computers });
@@ -272,7 +276,7 @@ async function userComputerScreen(ctx: RunContext, call: ToolCall, request: Scre
   const target = requestedComputer(call.args);
   if (target.error) return call.finish({ error: target.error });
   const connected = await connectedUserComputer(ctx, target.computerId);
-  if (!connected || connected.screenOnly)
+  if (!connected)
     return call.finish({
       error: target.computerId ? TARGET_UNAVAILABLE : USER_COMPUTER_UNAVAILABLE,
     });

@@ -270,6 +270,8 @@ export interface RunSource {
   peerMessage: Awaited<ReturnType<typeof loadBotMessageContext>>;
   /** Whose own computer user_computer_shell may reach (see userComputerOwner). */
   userComputerOwner: string | undefined;
+  /** The specific paired device chosen for this conversation, when the user selected one. */
+  userComputerDeviceId?: string;
 }
 
 export interface RunTools {

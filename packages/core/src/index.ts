@@ -50,6 +50,7 @@ export * from "./calls/speech-text.js";
 export * from "./calls/voice-chat-groups.js";
 export * from "./calls/voice-response.js";
 export * from "./clients/qr-matrix.js";
+export * from "./composer/composer-computer.js";
 export * from "./composer/composer-mention-bindings.js";
 export * from "./composer/composer-mention-picker.js";
 export * from "./composer/composer-mentions.js";
