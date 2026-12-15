@@ -46,6 +46,7 @@ import type {
   ConnectorEvent,
   ConnectorTool,
   ControlLeaseRef,
+  LiveVoiceSession,
   MemoryCapabilities,
   MemoryCommitRequest,
   MemoryExportRequest,
@@ -61,6 +62,7 @@ import type {
   MessagingSendRequest,
   MessagingSendResult,
   NotificationMessage,
+  OpenLiveVoice,
   PageBrowserCommand,
   PageBrowserResult,
   PortableFile,
@@ -664,6 +666,11 @@ export interface VoiceProvider {
     request: VoiceTranscribeRequest,
     context: AdapterContext,
   ): Promise<{ text: string; usage?: VoiceUsage; providerRequestId?: string }>;
+  /**
+   * A live speech session. Present only when `describe()` reports `live`. The caller sends
+   * PCM and receives audio, transcripts and function calls; the provider runs its own tools.
+   */
+  openLive?(request: OpenLiveVoice): LiveVoiceSession;
 }
 
 /**

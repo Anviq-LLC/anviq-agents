@@ -12,7 +12,7 @@ import {
   nonOwnerChatPrivacyBlock,
 } from "@anviq/core";
 import { availableInSpace, parseComputerMode } from "@anviq/db";
-import { getLogger } from "@anviq/logging";
+import { bestEffort, getLogger } from "@anviq/logging";
 import { createApprovedEffectReplayQueue } from "../../approvals/approval-effect.js";
 import { loadGroupContext } from "../../bots/group-handoff.js";
 import { USER_CLOUD_AGENT_KEY_PREFIX } from "../../cloud-agents/cloud-agent-factory.js";
@@ -567,6 +567,7 @@ export async function resolveRunCapabilities(
     trigger: conversationRun.trigger,
     sourceRole: (origin?.sourceMessage ?? sourceMessage)?.role,
     messagingChannelRun: nonOwnerChatRun,
+    groupThread: Boolean(conversationThread.groupId),
     runUserId: run.userId,
     botUserId: bot.userId,
   });
@@ -583,7 +584,8 @@ export async function resolveRunCapabilities(
       userComputer = "connected";
       userComputerShell = !device.screenOnly;
       // The macOS and Windows desktops fetch a screen driver; Linux has none yet.
-      const computers = await deps.userDevices.list(userComputerOwnerId);
+      const computers =
+        (await bestEffort("list user devices", deps.userDevices.list(userComputerOwnerId))) ?? [];
       userComputerScreen = [device, ...computers.filter((computer) => computer.connected)].some(
         (computer) => computer.platform === "darwin" || computer.platform === "win32",
       );

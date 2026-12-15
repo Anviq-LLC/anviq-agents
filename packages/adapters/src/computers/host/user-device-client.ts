@@ -29,6 +29,8 @@ export interface UserDeviceClientOptions {
   onRevoked: (reason?: UserDeviceRevokeReason) => void;
   /** Whether this computer lets the server's bots run anything. Asked before every request. */
   authorize: () => Promise<boolean>;
+  /** Optional custom headers for the server (e.g., access-proxy credentials). */
+  headers?: Record<string, string>;
   retryMs?: { min: number; max: number };
 }
 
@@ -83,8 +85,13 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
 
   function connect() {
     if (stopped) return;
+    const extraHeaders = Object.fromEntries(
+      Object.entries(options.headers ?? {}).filter(
+        ([name]) => name.toLowerCase() !== "authorization",
+      ),
+    );
     const ws = new WebSocket(url, {
-      headers: { authorization: `Bearer ${options.token}` },
+      headers: { ...extraHeaders, authorization: `Bearer ${options.token}` },
       maxPayload: USER_DEVICE_MAX_MESSAGE_BYTES,
       handshakeTimeout: 15_000,
       followRedirects: false,

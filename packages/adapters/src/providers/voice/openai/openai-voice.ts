@@ -1,6 +1,7 @@
 import type {
   AdapterContext,
   AdapterDescriptor,
+  OpenLiveVoice,
   SpeechClip,
   VoiceCapabilities,
   VoiceInfo,
@@ -21,6 +22,7 @@ import {
   voiceRequestError,
 } from "../../../voice/voice-http.js";
 import type { VoiceProviderDefinition } from "../../../voice/voice-provider-descriptor.js";
+import { openOpenAiLiveVoice } from "./openai-live.js";
 
 const API = "https://api.openai.com/v1";
 const TTS_MODEL = "gpt-4o-mini-tts";
@@ -48,7 +50,7 @@ export class OpenAIVoiceProvider implements VoiceProvider {
       id: "openai",
       contractVersion: "1",
       adapterVersion: "0.1.0",
-      capabilities: { catalog: true, synthesize: true, transcribe: true },
+      capabilities: { catalog: true, synthesize: true, transcribe: true, live: true },
     };
   }
 
@@ -162,6 +164,10 @@ export class OpenAIVoiceProvider implements VoiceProvider {
         : {}),
     };
   }
+
+  openLive(request: OpenLiveVoice) {
+    return openOpenAiLiveVoice(request);
+  }
 }
 
 export const openaiVoice: VoiceProviderDefinition = {
@@ -176,6 +182,7 @@ export const openaiVoice: VoiceProviderDefinition = {
     description:
       "Simple TTS plus Whisper-class transcription, with a key or your OpenAI connection.",
     transcribe: true,
+    live: true,
     modelConnection: true,
   },
   create: () => new OpenAIVoiceProvider(),

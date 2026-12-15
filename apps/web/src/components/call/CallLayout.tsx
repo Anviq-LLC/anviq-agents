@@ -29,6 +29,7 @@ export function CallLayout() {
       <IncomingCall
         bots={calls}
         transcribe={voiceStatus ? Boolean(voiceStatus.transcribe) : undefined}
+        live={voiceStatus?.live === true}
         onAnswered={(botId) => navigate(`/app/${botId}`)}
       />
     </div>

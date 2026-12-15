@@ -15,6 +15,7 @@ import { recheckSessionOnUnauthorized, rpc } from "../query/rpc.js";
 import { pickUp } from "./call-pickup.js";
 import { ECHO_GUARD_MS, endCall, getSnapshot, startCall, toggleMute } from "./call-session";
 import { dictation, usesServerDictation } from "./dictation.js";
+import { openLiveCall } from "./live-call.js";
 import { speaker } from "./tts.js";
 
 // The macro compiles away in the app build; tests run the source, so tag the template as-is.
@@ -29,6 +30,14 @@ vi.mock("@anviq/core", async (importOriginal) => ({
 
 vi.mock("./call-pickup.js", () => ({
   pickUp: vi.fn(async () => undefined),
+}));
+
+vi.mock("./live-call.js", () => ({
+  openLiveCall: vi.fn(() => ({
+    connect: vi.fn(),
+    stop: vi.fn(),
+    setMuted: vi.fn(),
+  })),
 }));
 
 vi.mock("./dictation.js", () => ({
@@ -842,6 +851,22 @@ describe("call session", () => {
   it("prepares the call's audio in the tap that starts it", () => {
     startCall({ botId: "call-bot", botName: "Ada" });
     expect(speaker.unlock).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a live call on the voice session instead of a turn", async () => {
+    await answeredCall({ botId: "call-bot", botName: "Ada", live: true, spaceId: "space-1" });
+    expect(openLiveCall).toHaveBeenCalledWith(
+      expect.objectContaining({ botId: "call-bot", spaceId: "space-1" }),
+    );
+    const handle = vi.mocked(openLiveCall).mock.results.at(-1)?.value;
+    expect(handle?.connect).toHaveBeenCalledOnce();
+    expect(listen).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(speaker.subscribe).not.toHaveBeenCalled();
+    expect(getSnapshot()?.phase).toBe("listening");
+    toggleMute();
+    expect(handle?.setMuted).toHaveBeenCalledWith(true);
+    expect(listen).not.toHaveBeenCalled();
   });
 
   it("waits out the echo guard when the mic was shut through playback", async () => {

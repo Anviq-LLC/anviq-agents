@@ -70,12 +70,15 @@ export function withHostComputerScreen(
               platform: local.platform,
               connected: true,
               bound: !paired.some((device) => device.bound),
+              screenOnly: true,
             },
           ]
         : paired;
     },
     async pairedSince(userId) {
-      return (await devices?.pairedSince(userId)) ?? enabledSince();
+      const [paired, local] = await Promise.all([devices?.pairedSince(userId), enabledSince()]);
+      if (paired && local) return new Date(Math.max(paired.getTime(), local.getTime()));
+      return paired ?? local ?? null;
     },
     async *request<T>(
       userId: string,

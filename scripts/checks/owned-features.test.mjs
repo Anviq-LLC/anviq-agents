@@ -32,6 +32,13 @@ const FEATURES = {
     "packages/db/src/linked-bots.ts": ["linkBotIntoSpace", "resolveGroupBotIds"],
     "packages/db/src/linked-bot-lifecycle.ts": ["unlinkBotsInOrganization"],
   },
+  "live voice calls": {
+    "packages/adapters/src/voice/live-session.ts": ["createLiveSession"],
+    "packages/adapters/src/providers/voice/xai/xai-live.ts": ["openXaiLiveVoice"],
+    "packages/adapters/src/providers/voice/openai/openai-live.ts": ["openOpenAiLiveVoice"],
+    "apps/api/src/calls/live-voice.ts": ["createLiveVoiceGateway"],
+    "apps/web/src/lib/calls/live-call.ts": ["openLiveCall"],
+  },
   "demo scenarios": {
     "packages/adapters/src/runtime/demo/demo-scenario.ts": ["loadScenario"],
     "packages/adapters/src/runtime/demo/demo-replies-runtime.ts": ["DemoRepliesRuntime"],

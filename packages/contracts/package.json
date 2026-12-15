@@ -25,6 +25,11 @@
       "development": "./src/account/user-devices.ts",
       "default": "./src/account/user-devices.ts"
     },
+    "./live-voice": {
+      "types": "./src/models/live-voice-path.ts",
+      "development": "./src/models/live-voice-path.ts",
+      "default": "./src/models/live-voice-path.ts"
+    },
     "./test-timing": {
       "types": "./src/testing/timing.test-support.ts",
       "development": "./src/testing/timing.test-support.ts",
