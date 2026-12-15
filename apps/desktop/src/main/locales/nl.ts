@@ -83,24 +83,11 @@ export const NL_MESSAGES: Record<string, string> = {
   "Set up Anviq Agents": "Anviq Agents instellen",
   "Quit Anviq Agents": "Stop Anviq Agents",
   "Welcome to Anviq Agents": "Welkom bij Anviq Agents",
-  "Choose where Anviq Agents runs.": "Kies waar Anviq Agents draait.",
-  Instance: "Instantie",
-  "This computer": "Deze computer",
-  "Existing instance": "Bestaande instantie",
-  "Technical details": "Technische details",
-  "Setup progress": "Voortgang van de installatie",
   "Server address": "Serveradres",
   Headers: "Headers",
   "Name: value": "Naam: waarde",
   "Check connection": "Verbinding controleren",
   Continue: "Doorgaan",
-  Retry: "Opnieuw proberen",
-  "Getting ready…": "Voorbereiden…",
-  "Downloading Anviq Agents…": "Anviq Agents downloaden…",
-  "Starting Anviq Agents…": "Anviq Agents starten…",
-  "Almost ready…": "Bijna klaar…",
-  "Anviq Agents is ready.": "Anviq Agents is klaar.",
-  "{size} downloaded": "{size} gedownload",
   "Connecting…": "Verbinden…",
   "Checking…": "Controleren…",
   "Anviq Agents answered at {url}.": "Anviq Agents antwoordde op {url}.",
@@ -108,10 +95,6 @@ export const NL_MESSAGES: Record<string, string> = {
   "Could not save that address.": "Dat adres kon niet worden bewaard.",
   "Could not save that address. Try again.":
     "Dat adres kon niet worden bewaard. Probeer het opnieuw.",
-  "Could not follow the local stack. Try again.":
-    "De lokale stack kon niet worden gevolgd. Probeer het opnieuw.",
-  "Could not start the local stack. Try again.":
-    "De lokale stack kon niet worden gestart. Probeer het opnieuw.",
   "Could not run the connection check. Try again.":
     "De verbindingscontrole kon niet worden uitgevoerd. Probeer het opnieuw.",
   "Setup bridge unavailable.": "De installatiebrug is niet beschikbaar.",
@@ -214,19 +197,12 @@ export const NL_MESSAGES: Record<string, string> = {
     "Je bots en gegevens gaan mee. Docker wordt gestopt, niet verwijderd.",
   Move: "Overzetten",
   "Keep Docker": "Docker houden",
-  "Nothing to install.": "Niets te installeren.",
-  "Your data stays on this computer.": "Je gegevens blijven op deze computer.",
   "Connect to a server you or your team already run.":
     "Maak verbinding met een server die jij of je team al draait.",
   "Anviq Agents needs Docker Desktop to run on this computer.":
     "Anviq Agents heeft Docker Desktop nodig om op deze computer te draaien.",
   "Anviq Agents needs Docker to run on this computer.":
     "Anviq Agents heeft Docker nodig om op deze computer te draaien.",
-  "Docker Desktop is a free app that runs Anviq Agents in the background. Install it and open it once.":
-    "Docker Desktop is een gratis app die Anviq Agents op de achtergrond draait. Installeer en open het één keer.",
-  "Install Docker Engine and start it.": "Installeer Docker Engine en start het.",
-  "Download Docker Desktop": "Docker Desktop downloaden",
-  "Install Docker": "Docker installeren",
   "Docker is installed but not running. Open it to continue.":
     "Docker is geïnstalleerd maar draait niet. Open het om door te gaan.",
   "Starting {app}…": "{app} wordt gestart…",

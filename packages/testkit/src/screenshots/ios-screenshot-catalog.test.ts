@@ -12,6 +12,7 @@ const catalogDir = path.join(mobileDir, "e2e", "ios-screenshots");
 
 /** Screens the catalog cannot reach yet, and why. Capture one and remove it here. */
 const UNCOVERED: Record<string, string> = {
+  "add-server": "opens from a server pairing link; no catalog flow opens it yet",
   "integration-settings": "no catalog flow opens it yet",
   "integration-setup": "redirects to Integrations",
   "memory-graph": "no catalog flow opens it yet",

@@ -84,24 +84,11 @@ export const JA_MESSAGES: Record<string, string> = {
   "Set up Anviq Agents": "Anviq Agentsを設定",
   "Quit Anviq Agents": "Anviq Agentsを終了",
   "Welcome to Anviq Agents": "Anviq Agentsへようこそ",
-  "Choose where Anviq Agents runs.": "Anviq Agentsを動かす場所を選んでください。",
-  Instance: "インスタンス",
-  "This computer": "このコンピュータ",
-  "Existing instance": "既存のインスタンス",
-  "Technical details": "技術的な詳細",
-  "Setup progress": "設定の進行状況",
   "Server address": "サーバのアドレス",
   Headers: "ヘッダー",
   "Name: value": "名前: 値",
   "Check connection": "接続を確認",
   Continue: "続ける",
-  Retry: "再試行",
-  "Getting ready…": "準備しています…",
-  "Downloading Anviq Agents…": "Anviq Agentsをダウンロードしています…",
-  "Starting Anviq Agents…": "Anviq Agentsを起動しています…",
-  "Almost ready…": "まもなく完了…",
-  "Anviq Agents is ready.": "Anviq Agentsの準備ができました。",
-  "{size} downloaded": "{size}ダウンロード済み",
   "Connecting…": "接続しています…",
   "Checking…": "確認しています…",
   "Anviq Agents answered at {url}.": "Anviq Agentsが{url}で応答しました。",
@@ -109,10 +96,6 @@ export const JA_MESSAGES: Record<string, string> = {
   "Could not save that address.": "そのアドレスを保存できませんでした。",
   "Could not save that address. Try again.":
     "そのアドレスを保存できませんでした。もう一度お試しください。",
-  "Could not follow the local stack. Try again.":
-    "ローカルスタックの状態を追跡できませんでした。もう一度お試しください。",
-  "Could not start the local stack. Try again.":
-    "ローカルスタックを起動できませんでした。もう一度お試しください。",
   "Could not run the connection check. Try again.":
     "接続を確認できませんでした。もう一度お試しください。",
   "Setup bridge unavailable.": "設定用のブリッジを利用できません。",
@@ -214,19 +197,12 @@ export const JA_MESSAGES: Record<string, string> = {
     "ボットとデータは引き継がれます。Dockerは停止されますが、削除はされません。",
   Move: "移行",
   "Keep Docker": "Dockerを使い続ける",
-  "Nothing to install.": "インストール不要です。",
-  "Your data stays on this computer.": "データはこのコンピュータに保存されます。",
   "Connect to a server you or your team already run.":
     "あなたやチームがすでに運用しているサーバーに接続します。",
   "Anviq Agents needs Docker Desktop to run on this computer.":
     "このコンピュータでAnviq Agentsを動かすにはDocker Desktopが必要です。",
   "Anviq Agents needs Docker to run on this computer.":
     "このコンピュータでAnviq Agentsを動かすにはDockerが必要です。",
-  "Docker Desktop is a free app that runs Anviq Agents in the background. Install it and open it once.":
-    "Docker Desktopは、Anviq Agentsをバックグラウンドで動かす無料のアプリです。インストールして一度開いてください。",
-  "Install Docker Engine and start it.": "Docker Engineをインストールして起動してください。",
-  "Download Docker Desktop": "Docker Desktopをダウンロード",
-  "Install Docker": "Dockerをインストール",
   "Docker is installed but not running. Open it to continue.":
     "Dockerはインストールされていますが、実行されていません。開くと続行します。",
   "Starting {app}…": "{app}を起動しています…",

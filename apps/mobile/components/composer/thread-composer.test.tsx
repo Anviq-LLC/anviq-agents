@@ -210,6 +210,7 @@ vi.mock("../native/glass-surface", () => ({
     createElement("div", { "data-glass": shape, "data-style": JSON.stringify(style) }, children),
 }));
 vi.mock("../native/native-symbol", () => ({ NativeSymbol: () => null }));
+vi.mock("./composer-computer-chip", () => ({ ComputerChip: () => null }));
 vi.mock("../models/model-mark", () => ({ ModelMarkIcon: () => null }));
 vi.mock("../bots/bot-avatar", () => ({
   BotAvatar: ({ identity, size }: { identity?: string; size?: number }) =>
