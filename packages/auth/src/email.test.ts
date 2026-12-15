@@ -19,12 +19,6 @@ import {
   organizationInvitationEmail,
   spaceInvitationEmail,
 } from "./organization-invitation-email.js";
-import {
-  integrationClaimConfirmEmail,
-  pluginSubmissionAdminEmail,
-  pluginSubmissionReceivedEmail,
-  pluginSubmissionReviewedEmail,
-} from "./plugin-submission-email.js";
 import { referralEmail } from "./referral-email.js";
 import { welcomeEmail } from "./welcome-email.js";
 
@@ -76,25 +70,6 @@ it("shares the layout across account, product and marketplace emails", async () 
       organizationName: "Acme",
       inviterName: "Sam",
       url,
-    }),
-    pluginSubmissionReceivedEmail(user.email),
-    integrationClaimConfirmEmail(user.email, url),
-    pluginSubmissionAdminEmail(
-      user.email,
-      { name: "Example plugin", source: "https://example.com/plugin", email: user.email },
-      url,
-    ),
-    pluginSubmissionReviewedEmail({
-      email: user.email,
-      name: "Example plugin",
-      status: "approved",
-      reason: null,
-    }),
-    pluginSubmissionReviewedEmail({
-      email: user.email,
-      name: "Example plugin",
-      status: "rejected",
-      reason: "Example reason",
     }),
   ]);
   for (const message of messages) {
@@ -198,12 +173,7 @@ describe("email languages", () => {
     const deletion = await homeDeletionEmail(user, deletionDate, "plan-ended", url, "pl");
     const welcome = await welcomeEmail(user, unsubscribeUrl, "pl");
     const referral = await referralEmail(user, url, unsubscribeUrl, "pl");
-    const name = "Example <Plugin>";
-    const plugin = await pluginSubmissionReviewedEmail(
-      { email: user.email, name, status: "approved", reason: null },
-      "pl",
-    );
-    for (const message of [deletion, welcome, referral, plugin]) {
+    for (const message of [deletion, welcome, referral]) {
       expect(message.html).toContain('lang="pl"');
       expect(message.html).toContain('dir="ltr"');
       expect(message.text).not.toMatch(/\{\w+\}/);
@@ -214,9 +184,6 @@ describe("email languages", () => {
     }).format(deletionDate);
     expect(deletion.text).toContain(formattedDate);
     expect(referral.text).toContain(String(INVITED_TRIAL_WEEKS));
-    expect(plugin.subject).toContain(name);
-    expect(plugin.text).toContain(name);
-    expect(plugin.html).toContain("Example &lt;Plugin&gt;");
     for (const message of [welcome, referral]) {
       expect(message.text).toContain(user.name);
       expect(message.text).toContain(unsubscribeUrl);

@@ -90,7 +90,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   navLinks?: NavLink[];
   /** Customer name on the settings license notice (ANVIQ_LICENSEE). Unset shows no licensee. */
   licensee?: string;
-  /** Verified accounts that review plugin submissions, add stdio MCP servers, and grant access
+  /** Verified accounts that add stdio MCP servers, and grant access
    * (ANVIQ_ADMIN_EMAILS), lowercased. */
   adminEmails: string[];
   phoneCallsEnabled: boolean;

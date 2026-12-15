@@ -40,7 +40,11 @@ import type { SecretCleanup, SecretCleanupDeps } from "../secrets/secret-cleanup
 import { attemptSecretCleanup, cleanUpUnsavedSecret } from "../secrets/secret-cleanup.js";
 import { persistPreparedSecret } from "../secrets/secret-persistence.js";
 import { holdSecretNotifications } from "../secrets/secret-store-factory.js";
-import { MCP_DYNAMIC_REGISTRATION_UNSUPPORTED, needsMcpOAuthClient } from "./mcp-server-health.js";
+import {
+  MCP_CLIENT_REGISTRATION_REFUSED,
+  MCP_DYNAMIC_REGISTRATION_UNSUPPORTED,
+  needsMcpOAuthClient,
+} from "./mcp-server-health.js";
 import {
   MAX_AUTHORIZATION_URL_LENGTH,
   secureFetch,
@@ -419,8 +423,11 @@ export class McpOAuthServerMismatchError extends ClientError {
 /** The authorization server cannot register a client, so the user must enter one. */
 export class McpOAuthClientRequiredError extends ClientError {
   /** @param revision The server revision the attempt used. */
-  constructor(readonly revision: number) {
-    super("BAD_REQUEST", MCP_DYNAMIC_REGISTRATION_UNSUPPORTED, MCP_OAUTH_CLIENT_REQUIRED);
+  constructor(
+    readonly revision: number,
+    message = MCP_DYNAMIC_REGISTRATION_UNSUPPORTED,
+  ) {
+    super("BAD_REQUEST", message, MCP_OAUTH_CLIENT_REQUIRED);
     this.name = "McpOAuthClientRequiredError";
   }
 }
@@ -914,6 +921,8 @@ function oauthFetch(
   publicError: (error: unknown, message: string) => Error;
   /** The last answer received was a refusal of the redirect address (RFC 7591). */
   refusedRedirect: () => boolean;
+  /** The last answer turned our client registration down. */
+  refusedRegistration: () => boolean;
 } {
   const url = new URL(endpoint);
   const localHttp = url.protocol === "http:" && isLocalhostOrLoopbackIp(url.hostname);
@@ -970,6 +979,9 @@ function oauthFetch(
     fetch: recordingFetch,
     close: () => safeFetch.close(),
     refusedRedirect: () => lastRejection?.code === "invalid_redirect_uri",
+    refusedRegistration: () =>
+      lastRejection?.code === "invalid_redirect_uri" ||
+      lastRejection?.code === "invalid_client_metadata",
     publicError: (error, message) => {
       if (error instanceof McpOAuthStoreError) return error;
       const secrets = oauthMaterialSecrets(material);
@@ -1371,6 +1383,13 @@ export class McpOAuthBroker {
         input.redirectUri !== MCP_LOOPBACK_REDIRECT_URI &&
         !loaded.material.oauthClient &&
         networkFetch.refusedRedirect();
+      if (
+        !authorizationUrl &&
+        !retryOnLoopback &&
+        !loaded.material.oauthClient &&
+        networkFetch.refusedRegistration()
+      )
+        throw new McpOAuthClientRequiredError(server.revision, MCP_CLIENT_REGISTRATION_REFUSED);
       if (!authorizationUrl && !retryOnLoopback)
         throw networkFetch.publicError(error, "Could not start MCP OAuth");
     } finally {

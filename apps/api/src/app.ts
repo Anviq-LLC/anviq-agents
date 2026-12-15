@@ -101,11 +101,7 @@ import {
   publicSignInProviders,
 } from "@anviq/auth";
 import type { Actor, AuthCapabilities, ModelCredential } from "@anviq/contracts";
-import {
-  isLocalhostOrLoopbackIp,
-  PLUGIN_SUBMISSIONS_PATH,
-  SERVER_BUILD_HEADER,
-} from "@anviq/contracts";
+import { isLocalhostOrLoopbackIp, SERVER_BUILD_HEADER } from "@anviq/contracts";
 import { encryptionKeyWarning, resolveMeetingSigningKey } from "@anviq/core/node/secrets-guard";
 import type { Pool, PrismaClient } from "@anviq/db";
 import {
@@ -187,7 +183,6 @@ import { mountApiRequestBodyLimits, rpcBodyLimit } from "./http/request-body-lim
 import { mountScriptAssets } from "./http/script-assets.js";
 import { SYSTEM_CONTEXT_PATHS } from "./http/system-context-routes.js";
 import { moveMcpArgsIntoSecrets } from "./integrations/mcp-args-migration.js";
-import { pluginSubmissionRoutes } from "./integrations/plugin-submissions.js";
 import { mountMeetingCalendarHttp } from "./meetings/calendar/calendar-routes.js";
 import { createMeetingAnswers } from "./meetings/meeting-answers.js";
 import { mountMeetingWebhook } from "./meetings/meeting-routes.js";
@@ -972,8 +967,6 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     "*",
     cors({
       origin: (origin, c) => {
-        // Anyone may submit a plugin from any site; the endpoint reads no cookies.
-        if (c.req.path === PLUGIN_SUBMISSIONS_PATH) return "*";
         if (!origin) return env.webOrigin;
         return isTrustedOrigin(origin, env) ? origin : "";
       },
@@ -1053,17 +1046,6 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     ),
   );
   app.route("/", cspReportRoutes(requestClientIp));
-  app.route(
-    "/",
-    pluginSubmissionRoutes({
-      prisma,
-      email,
-      adminEmails: env.adminEmails,
-      webOrigin: env.webOrigin,
-      clientIp: requestClientIp,
-      onEmailError,
-    }),
-  );
   app.route("/", marketingEmailRoutes(prisma, env.authSecret));
   mountApiRequestBodyLimits(app);
   mountScreenTarget(app, prisma, env.screenProxySecret);
