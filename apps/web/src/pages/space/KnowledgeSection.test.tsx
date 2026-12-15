@@ -1045,3 +1045,20 @@ it("lists every owner's notes as folders under that owner's name, without a way 
     vi.unstubAllGlobals();
   }
 });
+
+it("says a note over the size limit is too long when saving it fails", async () => {
+  const memory = await mountMemory([note("a", "notes/a.md", "Alpha")]);
+  try {
+    memoryApi.update.mockRejectedValue(new Error("Invalid input"));
+    await act(async () => memory.button("notes/a.md").click());
+    await act(async () => memory.button("Edit").click());
+    await act(async () =>
+      setValue(memory.byLabel("notes/a.md") as HTMLTextAreaElement, "x".repeat(300 * 1024)),
+    );
+    await act(async () => memory.button("Save").click());
+    await settle();
+    expect(memory.host.textContent).toContain("This note is over 256 KB");
+  } finally {
+    await memory.cleanup();
+  }
+});
