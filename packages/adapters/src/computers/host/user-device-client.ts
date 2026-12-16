@@ -1,3 +1,4 @@
+import type { DeviceAccessPermissions } from "@anviq/contracts";
 import { USER_DEVICE_CONNECT_PATH } from "@anviq/contracts";
 import { secureHttpOrigin } from "@anviq/contracts/network-host";
 import WebSocket from "ws";
@@ -25,6 +26,8 @@ export interface UserDeviceClientOptions {
   root: string;
   /** Drives this computer's apps. Owned by the caller, which closes it. */
   screen?: HostScreen;
+  /** Current local capability permissions enforced before every request. */
+  permissions?: () => DeviceAccessPermissions;
   /** The server revoked the device or rejected its token. The client has already stopped. */
   onRevoked: (reason?: UserDeviceRevokeReason) => void;
   /** Whether this computer lets the server's bots run anything. Asked before every request. */
@@ -43,7 +46,11 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
   if (secureHttpOrigin(options.serverUrl) === null)
     throw new Error("Local computer access requires HTTPS or loopback");
   const retry = options.retryMs ?? { min: 1_000, max: 60_000 };
-  const runner = createHostComputerRunner({ root: options.root, screen: options.screen });
+  const runner = createHostComputerRunner({
+    root: options.root,
+    screen: options.screen,
+    permissions: options.permissions,
+  });
   runner.setEnabled(true);
   const url = new URL(USER_DEVICE_CONNECT_PATH, options.serverUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";

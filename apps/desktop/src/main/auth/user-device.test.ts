@@ -771,4 +771,68 @@ describe("remote computer access", () => {
     expect(await clients[0]!.authorize()).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(1);
   });
+
+  it("persists granular permissions, couples screen and control, and cancels active work when tightened", async () => {
+    const confirm = vi.fn(async () => true);
+    const { access, clients } = setup({ confirm });
+    await access.select(origin);
+    await access.setAllowed(origin, true);
+
+    expect(access.permissions(origin)).toEqual({
+      shell: true,
+      screen: true,
+      control: false,
+      allowedFolder: null,
+    });
+
+    // Enabling control keeps screen on; disabling screen also disables control and cancels active calls.
+    await access.setPermissions(origin, { control: true });
+    expect(access.permissions(origin)).toEqual({
+      shell: true,
+      screen: true,
+      control: true,
+      allowedFolder: null,
+    });
+    expect(clients[0]!.cancelled).toBe(0);
+
+    await access.setPermissions(origin, { screen: false });
+    expect(access.permissions(origin)).toEqual({
+      shell: true,
+      screen: false,
+      control: false,
+      allowedFolder: null,
+    });
+    expect(clients[0]!.cancelled).toBe(1);
+
+    // Turning control back on re-enables screen automatically.
+    await access.setPermissions(origin, { control: true });
+    expect(access.permissions(origin)).toEqual({
+      shell: true,
+      screen: true,
+      control: true,
+      allowedFolder: null,
+    });
+
+    // Setting and resetting allowedFolder persists across relaunch and cancels active calls.
+    await access.setAllowedFolder(origin, "/tmp/anviq-work");
+    expect(clients[0]!.cancelled).toBe(2);
+    expect(access.permissions(origin)?.allowedFolder).toBe("/tmp/anviq-work");
+
+    const relaunched = setup({ confirm });
+    await relaunched.access.select(origin);
+    expect(relaunched.access.permissions(origin)).toEqual({
+      shell: true,
+      screen: true,
+      control: true,
+      allowedFolder: "/tmp/anviq-work",
+    });
+
+    await relaunched.access.setPermissions(origin, { resetFolder: true, shell: false });
+    expect(relaunched.access.permissions(origin)).toEqual({
+      shell: false,
+      screen: true,
+      control: true,
+      allowedFolder: null,
+    });
+  });
 });

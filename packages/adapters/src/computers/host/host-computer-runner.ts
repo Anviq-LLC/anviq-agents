@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { AdapterContext, ComputerRef } from "@anviq/adapter-kit";
 import { SandboxFileTooLargeError } from "@anviq/adapter-kit";
+import type { DeviceAccessPermissions } from "@anviq/contracts";
 import { DesktopSandboxProvider } from "../../providers/computer/desktop/desktop-sandbox.js";
 import { WorkspacePathError } from "../screens/computer-support.js";
 import type { HostScreen } from "../screens/host-screen.js";
@@ -33,19 +34,50 @@ export interface HostComputerCall {
   end(): void;
 }
 
+/** A request refused because the user disabled that capability on this computer. */
+export class DevicePermissionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DevicePermissionError";
+  }
+}
+
+function isWithinFolder(root: string, target: string): boolean {
+  const resolvedRoot = path.resolve(root);
+  const resolvedTarget = path.resolve(resolvedRoot, target);
+  const relative = path.relative(resolvedRoot, resolvedTarget);
+  return (
+    relative === "" ||
+    (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))
+  );
+}
+
+const UNRESTRICTED_RUNNER_PERMISSIONS: DeviceAccessPermissions = {
+  shell: true,
+  screen: true,
+  control: true,
+  allowedFolder: null,
+};
+
 /**
  * Runs host computer requests from any transport: the local HTTP listener and the outbound
  * device socket share validation, limits, cancellation, and error sanitizing.
  */
-export function createHostComputerRunner(options: { root: string; screen?: HostScreen }) {
+export function createHostComputerRunner(options: {
+  root: string;
+  screen?: HostScreen;
+  /** Optional local capability policy enforced before every request. */
+  permissions?: () => DeviceAccessPermissions;
+}) {
   let enabled = false;
   const active = new Map<
     AbortController,
     { botId: string; runId?: string; method: string } | undefined
   >();
+  const currentPermissions = () => options.permissions?.() ?? UNRESTRICTED_RUNNER_PERMISSIONS;
   const provider = new DesktopSandboxProvider({
     root: options.root,
-    hostRoots: [homedir()],
+    hostRoots: () => [currentPermissions().allowedFolder ?? homedir()],
     maxFileBytes: HOST_COMPUTER_MAX_FILE_BYTES,
   });
 
@@ -66,23 +98,46 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
     return options.screen;
   }
 
+  function requireShell(perms: DeviceAccessPermissions) {
+    if (!perms.shell) {
+      throw new DevicePermissionError(
+        "Terminal and file access is turned off in this computer's settings.",
+      );
+    }
+  }
+
   async function* dispatch(
     input: HostComputerRequest,
     context: AdapterContext,
   ): AsyncIterable<unknown> {
     const computer = ref(input.botId);
     const scope = { botId: input.botId, signal: context.signal };
+    const perms = currentPermissions();
     switch (input.method) {
       case "screenObserve":
+        if (!perms.screen) {
+          throw new HostScreenError("Screen viewing is turned off in this computer's settings.");
+        }
         yield await screen().observe(scope, input.app, { query: input.query });
         break;
       case "screenAct":
+        if (!perms.screen) {
+          throw new HostScreenError("Screen viewing is turned off in this computer's settings.");
+        }
+        if (!perms.control) {
+          throw new HostScreenError(
+            "Mouse and keyboard control is turned off in this computer's settings.",
+          );
+        }
         yield await screen().act(scope, input.app, input.actions);
         break;
-      case "environment":
-        yield await provider.environment();
+      case "environment": {
+        const env = await provider.environment();
+        yield perms.allowedFolder ? { ...env, home: perms.allowedFolder } : env;
         break;
+      }
       case "provision": {
+        requireShell(perms);
         const result = await provider.provision({ botId: computer.botId, homePath: "" }, context);
         yield { ...result, botId: input.botId, providerRef: `host:${computer.botId}` };
         break;
@@ -91,15 +146,30 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
         yield await provider.isRunning(computer, context);
         break;
       case "prepare":
+        requireShell(perms);
         await provider.prepare(computer, context);
         yield null;
         break;
-      case "execute":
+      case "execute": {
+        requireShell(perms);
         if (!(await provider.isRunning(computer, context)))
           throw new Error("Local computer stopped");
-        yield* provider.execute(computer, input.command, context);
+        let command = input.command;
+        if (perms.allowedFolder) {
+          if (command.cwd && !isWithinFolder(perms.allowedFolder, command.cwd)) {
+            throw new DevicePermissionError(
+              "Command directory is outside the folder allowed in this computer's settings.",
+            );
+          }
+          if (!command.cwd) {
+            command = { ...command, cwd: perms.allowedFolder };
+          }
+        }
+        yield* provider.execute(computer, command, context);
         break;
+      }
       case "workspaceDirectories":
+        requireShell(perms);
         yield await provider.workspaceDirectories(computer, input.directories, context);
         break;
       case "cancelRunWork":
@@ -115,9 +185,11 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
         yield null;
         break;
       case "listFiles":
+        requireShell(perms);
         yield await provider.listFiles(computer, input.path, context);
         break;
       case "readFile":
+        requireShell(perms);
         yield Buffer.from(
           await provider.readFile(computer, input.path, context, {
             maxBytes: input.maxBytes ?? HOST_COMPUTER_MAX_FILE_BYTES,
@@ -125,6 +197,7 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
         ).toString("base64");
         break;
       case "writeFile":
+        requireShell(perms);
         await provider.writeFile(computer, {
           ...input.file,
           content: Buffer.from(input.file.content, "base64"),
@@ -132,6 +205,7 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
         yield null;
         break;
       case "exportWorkspace":
+        requireShell(perms);
         for await (const file of provider.exportWorkspace(computer)) {
           if (file.content.byteLength > HOST_COMPUTER_MAX_FILE_BYTES)
             throw new SandboxFileTooLargeError(HOST_COMPUTER_MAX_FILE_BYTES);
@@ -139,6 +213,7 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
         }
         break;
       case "snapshot":
+        requireShell(perms);
         yield await provider.snapshot(computer, context);
         break;
       case "stop":
@@ -236,6 +311,7 @@ export function createHostComputerRunner(options: { root: string; screen?: HostS
 /** Only messages that reveal nothing beyond the caller's own request leave this computer. */
 function hostComputerErrorMessage(error: unknown) {
   if (error instanceof HostScreenError) return error.message;
+  if (error instanceof DevicePermissionError) return error.message;
   if (error instanceof SandboxFileTooLargeError)
     return hostComputerFileTooLargeMessage(error.maxBytes);
   if (error instanceof WorkspacePathError) return error.message;

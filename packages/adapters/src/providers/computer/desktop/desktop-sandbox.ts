@@ -163,7 +163,11 @@ export class DesktopSandboxProvider implements SandboxProvider {
   }
 
   constructor(
-    private readonly opts: { root?: string; hostRoots?: string[]; maxFileBytes?: number } = {},
+    private readonly opts: {
+      root?: string;
+      hostRoots?: string[] | (() => string[]);
+      maxFileBytes?: number;
+    } = {},
   ) {}
 
   describe() {
@@ -494,7 +498,11 @@ export class DesktopSandboxProvider implements SandboxProvider {
   }
 
   private allowedRoots(home: string) {
-    return [home, ...(this.opts.hostRoots ?? [])];
+    const extra =
+      typeof this.opts.hostRoots === "function"
+        ? this.opts.hostRoots()
+        : (this.opts.hostRoots ?? []);
+    return [home, ...extra];
   }
 }
 

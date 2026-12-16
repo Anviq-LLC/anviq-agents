@@ -68,6 +68,18 @@ const FEATURES = {
       "Connect to a server you or your team already run.",
     ],
   },
+  "desktop computer permissions": {
+    "packages/contracts/src/clients/desktop.ts": [
+      "DEFAULT_DEVICE_PERMISSIONS",
+      "applyDevicePermissionPatch",
+    ],
+    "packages/adapters/src/computers/host/host-computer-runner.ts": ["DevicePermissionError"],
+    "apps/desktop/src/main/auth/user-device.ts": ["setPermissions", "setAllowedFolder"],
+    "apps/web/src/components/computers/ComputerDeviceSettings.tsx": [
+      "this-computer-control-toggle",
+      "this-computer-pick-folder",
+    ],
+  },
 };
 
 for (const [feature, files] of Object.entries(FEATURES)) {

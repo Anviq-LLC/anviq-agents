@@ -50,11 +50,74 @@ export interface AnviqDesktopMcpOAuthCallback {
   state: string;
 }
 
+/**
+ * Capabilities this computer grants to bots on the connected server. Enforced locally in the
+ * desktop main process so the server cannot bypass what the user turned off.
+ */
+export interface DeviceAccessPermissions {
+  /** Allow running shell commands and reading/writing files inside the allowed folder. */
+  shell: boolean;
+  /** Allow observing app windows and screenshots (read-only). */
+  screen: boolean;
+  /** Allow clicking, typing, scrolling, and sending keys in apps. */
+  control: boolean;
+  /** Folder bots may work in when shell is enabled; null defaults to the user's home folder. */
+  allowedFolder: string | null;
+}
+
+export interface DevicePermissionPatch {
+  shell?: boolean;
+  screen?: boolean;
+  control?: boolean;
+  resetFolder?: boolean;
+}
+
+export const DEFAULT_DEVICE_PERMISSIONS: DeviceAccessPermissions = {
+  shell: true,
+  screen: true,
+  control: false,
+  allowedFolder: null,
+};
+
+/** Coerces saved or partial permission data into a consistent set of capabilities. */
+export function normalizeDevicePermissions(value: unknown): DeviceAccessPermissions {
+  const raw = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const shell = typeof raw.shell === "boolean" ? raw.shell : DEFAULT_DEVICE_PERMISSIONS.shell;
+  let screen = typeof raw.screen === "boolean" ? raw.screen : DEFAULT_DEVICE_PERMISSIONS.screen;
+  let control = typeof raw.control === "boolean" ? raw.control : DEFAULT_DEVICE_PERMISSIONS.control;
+  if (!screen) control = false;
+  if (control) screen = true;
+  const allowedFolder =
+    typeof raw.allowedFolder === "string" && raw.allowedFolder.trim().length > 0
+      ? raw.allowedFolder.trim()
+      : null;
+  return { shell, screen, control, allowedFolder };
+}
+
+/** Applies a user settings patch, keeping screen and control consistent. */
+export function applyDevicePermissionPatch(
+  current: DeviceAccessPermissions,
+  patch: DevicePermissionPatch,
+): DeviceAccessPermissions {
+  let screen = typeof patch.screen === "boolean" ? patch.screen : current.screen;
+  let control = typeof patch.control === "boolean" ? patch.control : current.control;
+  if (patch.control === true) screen = true;
+  if (patch.screen === false) control = false;
+  return {
+    shell: typeof patch.shell === "boolean" ? patch.shell : current.shell,
+    screen,
+    control,
+    allowedFolder: patch.resetFolder ? null : current.allowedFolder,
+  };
+}
+
 export interface AnviqDesktopDevice {
   /** Null until paired. */
   deviceId: string | null;
   name: string;
   allowed: boolean;
+  /** Optional for older desktop releases without granular capability controls. */
+  permissions?: DeviceAccessPermissions;
 }
 
 /**
@@ -112,6 +175,10 @@ export interface AnviqDesktop {
     state: () => Promise<AnviqDesktopDevice | null>;
     /** Turning it on asks with a native prompt the page cannot answer. */
     setAllowed: (allowed: boolean) => Promise<AnviqDesktopDevice | null>;
+    /** Updates which local capabilities bots may use. Absent on older desktop releases. */
+    setPermissions?: (patch: DevicePermissionPatch) => Promise<AnviqDesktopDevice | null>;
+    /** Opens a native folder picker to scope file and shell access. Absent on older desktop releases. */
+    pickFolder?: () => Promise<AnviqDesktopDevice | null>;
   };
   /** Absent on older desktop releases, whose menus carry no app commands. */
   menu?: {
