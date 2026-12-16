@@ -24,7 +24,7 @@ type LiveServerEvent =
   | { kind: "error"; message: string };
 
 /** PCM16 little-endian mono. 1 maps to 32767 and -1 maps to -32768. */
-export function floatToPcm16(samples: Float32Array): Uint8Array {
+export function floatToPcm16(samples: Float32Array): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(samples.length * 2);
   const view = new DataView(out.buffer);
   for (let i = 0; i < samples.length; i++) {
@@ -140,7 +140,7 @@ export function openLiveCall(input: {
   let sampleRate = DEFAULT_RATE;
   let ending = false;
   let lastExchange = "";
-  const queued: Uint8Array[] = [];
+  const queued: Uint8Array<ArrayBuffer>[] = [];
   let queuedBytes = 0;
   let socket: WebSocket | null = null;
   const playback = createPlayback();
@@ -148,7 +148,7 @@ export function openLiveCall(input: {
     if (!stopped) input.onError(message);
   });
 
-  const sendPcm = (pcm: Uint8Array) => {
+  const sendPcm = (pcm: Uint8Array<ArrayBuffer>) => {
     if (stopped || muted || pcm.byteLength === 0 || !socket || socket.readyState !== WebSocket.OPEN)
       return;
     if (!ready) {
@@ -273,7 +273,7 @@ function audioContextCtor(): (new () => AudioContext) | undefined {
 }
 
 function startCapture(onError: (message: string) => void): {
-  onPcm: ((pcm: Uint8Array) => void) | null;
+  onPcm: ((pcm: Uint8Array<ArrayBuffer>) => void) | null;
   setRate(rate: number): void;
   stop(): void;
 } {
@@ -283,7 +283,7 @@ function startCapture(onError: (message: string) => void): {
   let context: AudioContext | null = null;
   let processor: ScriptProcessorNode | null = null;
   const handle: {
-    onPcm: ((pcm: Uint8Array) => void) | null;
+    onPcm: ((pcm: Uint8Array<ArrayBuffer>) => void) | null;
     setRate(rate: number): void;
     stop(): void;
   } = {
