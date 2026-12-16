@@ -10,6 +10,11 @@ import {
   HOST_SCREEN_MAX_IMAGE_DIMENSION,
   HostScreenError,
 } from "./host-screen.js";
+import type { Win32PhysicalInput } from "./win32-input.js";
+import { createWin32PhysicalInput } from "./win32-input.js";
+
+export type { Win32PhysicalInput };
+export { createWin32PhysicalInput };
 
 /** The JSON envelope every agent-desktop command prints. */
 export interface AgentDesktopEnvelope {
@@ -33,6 +38,20 @@ export interface AgentDesktopHostScreenOptions {
     png: Buffer,
     maxDimension: number,
   ) => { png: Buffer; width: number; height: number } | undefined;
+  /**
+   * Optional Win32 physical mouse & keyboard backend used when the user allows mouse & keyboard
+   * control on Windows. When omitted, actions stay strictly headless UI Automation.
+   */
+  physicalInput?: Win32PhysicalInput;
+  /**
+   * Optional fallback screenshot provider (e.g. Electron desktopCapturer) for full-screen
+   * observation ("Desktop" / "Screen") or windows whose direct capture fails.
+   */
+  captureFallback?: (target: {
+    pid: number;
+    title?: string;
+    fullScreen?: boolean;
+  }) => Promise<{ png: Buffer; width: number; height: number } | undefined>;
 }
 
 export const SCREEN_DRIVER_BLOCKED_MESSAGE =
@@ -60,9 +79,12 @@ interface AgentDesktopNode {
 
 interface Target {
   name: string;
+  pid: number;
   windowId: string;
   title?: string;
 }
+
+const DESKTOP_TARGET_NAMES = new Set(["desktop", "screen"]);
 
 const LAUNCH_WAIT_MS = 4_000;
 const OBSERVE_TIMEOUT_MS = "8000";
@@ -137,6 +159,8 @@ export function createAgentDesktopHostScreen(options: AgentDesktopHostScreenOpti
   const close = new AbortController();
   // The latest snapshot per window: element numbers in actions refer to it.
   const snapshots = new Map<string, string>();
+  // The latest observed screenshot dimensions per window for scaling coordinate input.
+  const screenshotSizes = new Map<string, { width: number; height: number }>();
 
   async function call(app: string, args: string[], signal: AbortSignal): Promise<unknown> {
     signal.throwIfAborted();
@@ -228,7 +252,71 @@ export function createAgentDesktopHostScreen(options: AgentDesktopHostScreenOpti
           ? `${name} is minimized. Ask the user to restore its window, then try again.`
           : `${name} is open but shows no window. Ask the user to open one, then try again.`,
       );
-    return { name, windowId: window.id, ...(window.title ? { title: window.title } : {}) };
+    return {
+      name,
+      pid: window.pid,
+      windowId: window.id,
+      ...(window.title ? { title: window.title } : {}),
+    };
+  }
+
+  function fitCapturedPng(captured: { png: Buffer; width: number; height: number }) {
+    const fitted =
+      Math.max(captured.width, captured.height) > HOST_SCREEN_MAX_IMAGE_DIMENSION &&
+      options.fitImage
+        ? options.fitImage(captured.png, HOST_SCREEN_MAX_IMAGE_DIMENSION)
+        : captured;
+    return (
+      fitted && {
+        mimeType: "image/png" as const,
+        data: fitted.png.toString("base64"),
+        width: fitted.width,
+        height: fitted.height,
+      }
+    );
+  }
+
+  async function safeFallbackCapture(targetInfo: {
+    pid: number;
+    title?: string;
+    fullScreen?: boolean;
+  }) {
+    if (!options.captureFallback) return undefined;
+    try {
+      return await options.captureFallback(targetInfo);
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function observeDesktop(signal: AbortSignal): Promise<HostScreenObservation> {
+    let windows: AgentDesktopWindow[] = [];
+    const fallbackPromise = safeFallbackCapture({ pid: 0, fullScreen: true });
+    try {
+      windows = await listWindows("Desktop", signal);
+    } catch {
+      windows = [];
+    }
+    const fallback = await fallbackPromise;
+    const lines = windows
+      .filter((w) => w.pid !== options.selfPid && w.visible !== false && !w.minimized)
+      .slice(0, HOST_SCREEN_MAX_ELEMENTS)
+      .map((w) => {
+        const name = appName(w);
+        return w.title
+          ? `- window ${JSON.stringify(w.title)} (app: ${JSON.stringify(name)})`
+          : `- window (app: ${JSON.stringify(name)})`;
+      });
+    const image = fallback ? fitCapturedPng(fallback) : undefined;
+    if (!image && lines.length === 0) {
+      throw new HostScreenError("Could not capture the Windows desktop.");
+    }
+    return {
+      app: "Desktop",
+      title: "Desktop",
+      tree: boundedHostScreenTree(lines.join("\n") || "(no open app windows)", false),
+      ...(image ? { image } : {}),
+    };
   }
 
   async function rows(found: Target, signal: AbortSignal, query?: string) {
@@ -269,30 +357,45 @@ export function createAgentDesktopHostScreen(options: AgentDesktopHostScreenOpti
   }
 
   async function screenshot(found: Target, signal: AbortSignal) {
-    const data = (await call(
-      found.name,
-      ["screenshot", "--window-id", found.windowId],
-      signal,
-    )) as {
-      data?: string;
-      format?: string;
-      width?: number;
-      height?: number;
-    } | null;
-    if (!data?.data || data.format !== "png" || !data.width || !data.height) return undefined;
-    const png = Buffer.from(data.data, "base64");
-    const fitted =
-      Math.max(data.width, data.height) > HOST_SCREEN_MAX_IMAGE_DIMENSION && options.fitImage
-        ? options.fitImage(png, HOST_SCREEN_MAX_IMAGE_DIMENSION)
-        : { png, width: data.width, height: data.height };
-    return (
-      fitted && {
-        mimeType: "image/png" as const,
-        data: fitted.png.toString("base64"),
-        width: fitted.width,
-        height: fitted.height,
+    let captured: { png: Buffer; width: number; height: number } | undefined;
+    try {
+      const data = (await call(
+        found.name,
+        ["screenshot", "--window-id", found.windowId],
+        signal,
+      )) as {
+        data?: string;
+        format?: string;
+        width?: number;
+        height?: number;
+      } | null;
+      if (data?.data && data.format === "png" && data.width && data.height) {
+        captured = {
+          png: Buffer.from(data.data, "base64"),
+          width: data.width,
+          height: data.height,
+        };
       }
-    );
+    } catch (error) {
+      if (!(error instanceof HostScreenError)) throw error;
+    }
+    if (!captured && options.captureFallback) {
+      captured = await safeFallbackCapture({ pid: found.pid, title: found.title });
+    }
+    if (!captured) return undefined;
+    const result = fitCapturedPng(captured);
+    if (result) {
+      screenshotSizes.set(found.windowId, { width: result.width, height: result.height });
+    }
+    return result;
+  }
+
+  function winTarget(found: Target) {
+    return {
+      pid: found.pid,
+      title: found.title,
+      imageSize: screenshotSizes.get(found.windowId),
+    };
   }
 
   async function observeTarget(
@@ -318,22 +421,46 @@ export function createAgentDesktopHostScreen(options: AgentDesktopHostScreenOpti
 
   async function perform(found: Target, action: HostScreenAction, signal: AbortSignal) {
     const run = (...args: string[]) => call(found.name, args, signal);
+    const physical = options.physicalInput;
     switch (action.kind) {
       case "click":
-        if (action.element === undefined)
-          throw new HostScreenError(
-            "On Windows, click an element number; clicking a point would move the user's pointer.",
+        if (action.x !== undefined && action.y !== undefined) {
+          if (!physical) {
+            throw new HostScreenError(
+              "On Windows, click an element number; clicking a point would move the user's pointer.",
+            );
+          }
+          await physical.click(
+            winTarget(found),
+            { x: action.x, y: action.y, button: action.button, double: action.double },
+            signal,
           );
+          return;
+        }
+        if (action.element === undefined)
+          throw new HostScreenError("click needs an element or both x and y.");
         if (action.double || action.button === "right")
           throw new HostScreenError(
-            "On Windows, double and right clicks would move the user's pointer. Click the element, or use set or menu instead.",
+            physical
+              ? "On Windows, double and right clicks need x and y coordinates from the screenshot."
+              : "On Windows, double and right clicks would move the user's pointer. Click the element, or use set or menu instead.",
           );
         await run("click", "--", ref(found, action.element));
         return;
       case "type":
-        throw new HostScreenError(
-          "On Windows, type would take over the user's keyboard. Use set with the field's whole new text instead.",
-        );
+        if (!physical) {
+          throw new HostScreenError(
+            "On Windows, type would take over the user's keyboard. Use set with the field's whole new text instead.",
+          );
+        }
+        if (action.element !== undefined) {
+          await run("click", "--", ref(found, action.element)).catch((error) => {
+            if (!(error instanceof AgentDesktopError) || error.code !== "ACTION_NOT_SUPPORTED")
+              throw error;
+          });
+        }
+        await physical.type(winTarget(found), action.text, signal);
+        return;
       case "set": {
         const element = ref(found, action.element);
         try {
@@ -342,34 +469,89 @@ export function createAgentDesktopHostScreen(options: AgentDesktopHostScreenOpti
           // A pop-up or list takes its choice by name rather than as a value.
           if (
             !(error instanceof AgentDesktopError) ||
-            error.code !== "ACTION_NOT_SUPPORTED" ||
+            (error.code !== "ACTION_NOT_SUPPORTED" && error.code !== "POLICY_DENIED") ||
             !error.notDelivered
           )
             throw error;
-          await run("select", "--", element, action.value);
+          try {
+            await run("select", "--", element, action.value);
+          } catch (selectError) {
+            if (
+              !physical ||
+              !(selectError instanceof AgentDesktopError) ||
+              (selectError.code !== "ACTION_NOT_SUPPORTED" && selectError.code !== "POLICY_DENIED")
+            )
+              throw selectError;
+            // Fall back to focusing the element and replacing its text via physical keyboard input.
+            try {
+              await run("click", "--", element);
+            } catch (clickError) {
+              if (!(clickError instanceof HostScreenError)) throw clickError;
+            }
+            await physical.key(winTarget(found), "a", ["ctrl"], signal);
+            await physical.type(winTarget(found), action.value, signal);
+          }
         }
         return;
       }
       case "key": {
-        if (action.element !== undefined)
-          throw new HostScreenError(
-            "On Windows, keys go to whichever element has focus. Leave out element, or use set or click instead.",
-          );
+        if (action.element !== undefined) {
+          if (!physical) {
+            throw new HostScreenError(
+              "On Windows, keys go to whichever element has focus. Leave out element, or use set or click instead.",
+            );
+          }
+          await run("click", "--", ref(found, action.element)).catch((error) => {
+            if (!(error instanceof AgentDesktopError) || error.code !== "ACTION_NOT_SUPPORTED")
+              throw error;
+          });
+          await physical.key(winTarget(found), action.key, action.modifiers, signal);
+          return;
+        }
         const key = action.key.length === 1 ? action.key.toLowerCase() : action.key;
         const modifiers = [...new Set((action.modifiers ?? []).map((name) => MODIFIERS[name]))];
-        await run("press", "--window-id", found.windowId, "--", [...modifiers, key].join("+"));
+        try {
+          await run("press", "--window-id", found.windowId, "--", [...modifiers, key].join("+"));
+        } catch (error) {
+          if (
+            !physical ||
+            !(error instanceof AgentDesktopError) ||
+            (error.code !== "POLICY_DENIED" && error.code !== "ACTION_NOT_SUPPORTED")
+          )
+            throw error;
+          await physical.key(winTarget(found), action.key, action.modifiers, signal);
+        }
         return;
       }
       case "scroll": {
-        if (action.element === undefined && action.x !== undefined)
-          throw new HostScreenError(
-            "On Windows, scroll an element number; scrolling at a point would move the user's pointer.",
+        if (action.element === undefined && action.x !== undefined && action.y !== undefined) {
+          if (!physical) {
+            throw new HostScreenError(
+              "On Windows, scroll an element number; scrolling at a point would move the user's pointer.",
+            );
+          }
+          await physical.scroll(
+            winTarget(found),
+            { direction: action.direction, amount: action.amount ?? 3, x: action.x, y: action.y },
+            signal,
           );
+          return;
+        }
         const area =
           action.element !== undefined
             ? ref(found, action.element)
             : await first(run, ["find", "--window-id", found.windowId, "--role", "scrollarea"]);
-        if (!area) throw new HostScreenError(`Nothing in ${found.name} scrolls.`);
+        if (!area) {
+          if (physical) {
+            await physical.scroll(
+              winTarget(found),
+              { direction: action.direction, amount: action.amount ?? 3 },
+              signal,
+            );
+            return;
+          }
+          throw new HostScreenError(`Nothing in ${found.name} scrolls.`);
+        }
         await run(
           "scroll",
           "--direction",
@@ -417,6 +599,9 @@ export function createAgentDesktopHostScreen(options: AgentDesktopHostScreenOpti
 
   return {
     async observe(scope, app, observeOptions) {
+      if (DESKTOP_TARGET_NAMES.has(app.trim().toLowerCase()) && options.captureFallback) {
+        return observeDesktop(scope.signal);
+      }
       return observeTarget(await target(app, scope.signal), scope.signal, observeOptions?.query);
     },
     act(scope, app, actions) {

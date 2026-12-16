@@ -68,6 +68,16 @@ const FEATURES = {
       "Connect to a server you or your team already run.",
     ],
   },
+  "windows physical screen input": {
+    "packages/adapters/src/computers/screens/win32-input.ts": [
+      "createWin32PhysicalInput",
+      "encodeUnicodeTextInputs",
+    ],
+    "packages/adapters/src/computers/screens/agent-desktop-host-screen.ts": [
+      "captureFallback",
+      "physicalInput",
+    ],
+  },
 };
 
 for (const [feature, files] of Object.entries(FEATURES)) {

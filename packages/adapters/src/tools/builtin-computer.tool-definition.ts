@@ -260,7 +260,7 @@ export const computerTools: ConnectorTool[] = [
   {
     name: "user_computer_observe",
     description:
-      "Look at one app on the user's own computer without disturbing them: opens it in the background if needed and returns its window as numbered accessibility rows ([N]) and a screenshot. query narrows the rows. Use only when the task needs an app on their computer.",
+      'Look at one app on the user\'s own computer: opens it if needed and returns its window as numbered accessibility rows ([N]) and a screenshot. Pass "Desktop" on Windows to see the full screen and open apps. query narrows the rows. Use only when the task needs an app on their computer.',
     inputSchema: {
       type: "object",
       properties: {
