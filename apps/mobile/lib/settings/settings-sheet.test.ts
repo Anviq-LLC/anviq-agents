@@ -16,6 +16,9 @@ import {
 } from "./settings-sheet";
 
 vi.mock("../composer/incoming-share", () => ({ receiveIncomingShare: vi.fn() }));
+vi.mock("../api/api", () => ({ currentApiBase: vi.fn() }));
+vi.mock("../api/api-server", () => ({ saveApiBase: vi.fn() }));
+vi.mock("../api/saved-servers", () => ({ savedServers: vi.fn() }));
 
 const mobileRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 

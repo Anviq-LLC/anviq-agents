@@ -61,6 +61,7 @@ describe("queued run supersession", () => {
       externalEffect: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       user: { findMany: vi.fn().mockResolvedValue([]) },
       spaceMember: { count: vi.fn().mockResolvedValue(1) },
+      thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
       run: {
         findMany: vi
           .fn()
@@ -723,6 +724,7 @@ describe("threadSnapshot", () => {
     const tx = {
       user: { findMany: vi.fn().mockResolvedValue([]) },
       spaceMember: { count: vi.fn().mockResolvedValue(1) },
+      thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
       $executeRaw: vi.fn(async () => 0),
       $queryRaw: vi.fn().mockResolvedValue([]),
       message: { findMany: vi.fn().mockResolvedValue([]) },
@@ -779,6 +781,7 @@ describe("threadSnapshot", () => {
       const tx = {
         user: { findMany: vi.fn().mockResolvedValue([]) },
         spaceMember: { count: vi.fn().mockResolvedValue(1) },
+        thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
         $executeRaw: vi.fn(async () => 0),
         $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
         message: { findMany: vi.fn().mockResolvedValue([]) },
@@ -868,6 +871,7 @@ describe("threadSnapshot", () => {
     const tx = {
       user: { findMany: vi.fn().mockResolvedValue([]) },
       spaceMember: { count: vi.fn().mockResolvedValue(1) },
+      thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
       $executeRaw: vi.fn(async () => 0),
       $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
       message: { findMany: vi.fn().mockResolvedValue([]) },
@@ -950,6 +954,7 @@ describe("threadSnapshot", () => {
           $transaction: vi.fn(async (callback: (client: unknown) => unknown) =>
             callback({
               spaceMember: { count: vi.fn().mockResolvedValue(1) },
+              thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
               $executeRaw: vi.fn(async () => 0),
               $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
               message: { findMany: vi.fn().mockResolvedValue([]) },
@@ -999,6 +1004,7 @@ describe("threadSnapshot", () => {
             $transaction: vi.fn(async (callback: (client: unknown) => unknown) =>
               callback({
                 spaceMember: { count: vi.fn().mockResolvedValue(1) },
+                thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
                 $executeRaw: vi.fn(async () => 0),
                 $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
                 message: { findMany: vi.fn().mockResolvedValue([]) },
@@ -1063,6 +1069,7 @@ describe("threadSnapshot", () => {
     const tx = {
       user: { findMany: vi.fn().mockResolvedValue([]) },
       spaceMember: { count: vi.fn().mockResolvedValue(1) },
+      thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
       $executeRaw: vi.fn(async () => 0),
       $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
       message: { findMany: vi.fn().mockResolvedValue([]) },
@@ -1102,6 +1109,7 @@ describe("threadSnapshot", () => {
     const tx = {
       user: { findMany: vi.fn().mockResolvedValue([]) },
       spaceMember: { count: vi.fn().mockResolvedValue(1) },
+      thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
       $executeRaw: vi.fn(async () => 0),
       $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
       message: { findMany: vi.fn().mockResolvedValue([]) },
@@ -1568,6 +1576,7 @@ describe("threadSnapshot", () => {
     const tx = {
       user: { findMany: vi.fn().mockResolvedValue([]) },
       spaceMember: { count: vi.fn().mockResolvedValue(1) },
+      thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
       $executeRaw: vi.fn(async () => 0),
       $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
       message: { findMany: vi.fn().mockResolvedValue([]) },
@@ -1646,6 +1655,7 @@ describe("threadSnapshot", () => {
         }),
       },
       computerExecutionLease: { findUnique: vi.fn().mockResolvedValue(null) },
+      thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
     };
     const prisma = {
       $transaction: vi.fn(async (work: (client: typeof tx) => unknown) => work(tx)),
@@ -5254,6 +5264,7 @@ describe("helper snapshot settlement", () => {
       ];
       const tx = {
         spaceMember: { count: vi.fn().mockResolvedValue(1) },
+        thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
         $executeRaw: vi.fn(async () => 0),
         $queryRaw: vi.fn().mockResolvedValue([]),
         message: { findMany: vi.fn().mockResolvedValue([]) },
@@ -5267,6 +5278,7 @@ describe("helper snapshot settlement", () => {
       };
       const prisma = {
         spaceMember: { count: vi.fn().mockResolvedValue(1) },
+        thread: { findUnique: vi.fn().mockResolvedValue({ computerDeviceId: null }) },
         $transaction: vi.fn(async (work: (client: typeof tx) => unknown) => work(tx)),
       } as unknown as PrismaClient;
       const result = await threadSnapshot({ prisma }, {

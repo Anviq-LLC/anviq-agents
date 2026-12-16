@@ -47,6 +47,7 @@ function fixture() {
     deploymentSettings: { findUnique: vi.fn(async () => null) },
     $queryRaw: vi.fn(async () => []),
     spaceMember: { count: vi.fn(async () => 1) },
+    thread: { findUnique: vi.fn(async () => ({ computerDeviceId: null })) },
     message: { findMany: findMessages },
     event: { findFirst: vi.fn(async () => null) },
     run: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },

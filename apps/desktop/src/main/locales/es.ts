@@ -93,24 +93,11 @@ export const ES_MESSAGES: Record<string, string> = {
   "Set up Anviq Agents": "Configurar Anviq Agents",
   "Quit Anviq Agents": "Salir de Anviq Agents",
   "Welcome to Anviq Agents": "Te damos la bienvenida a Anviq Agents",
-  "Choose where Anviq Agents runs.": "Elige dónde se ejecuta Anviq Agents.",
-  Instance: "Instancia",
-  "This computer": "Esta computadora",
-  "Existing instance": "Instancia existente",
-  "Technical details": "Detalles técnicos",
-  "Setup progress": "Progreso de la configuración",
   "Server address": "Dirección del servidor",
   Headers: "Encabezados",
   "Name: value": "Nombre: valor",
   "Check connection": "Comprobar conexión",
   Continue: "Continuar",
-  Retry: "Reintentar",
-  "Getting ready…": "Preparando…",
-  "Downloading Anviq Agents…": "Descargando Anviq Agents…",
-  "Starting Anviq Agents…": "Iniciando Anviq Agents…",
-  "Almost ready…": "Casi listo…",
-  "Anviq Agents is ready.": "Anviq Agents está listo.",
-  "{size} downloaded": "{size} descargados",
   "Connecting…": "Conectando…",
   "Checking…": "Comprobando…",
   "Anviq Agents answered at {url}.": "Anviq Agents respondió en {url}.",
@@ -118,10 +105,6 @@ export const ES_MESSAGES: Record<string, string> = {
   "Could not save that address.": "No se pudo guardar esa dirección.",
   "Could not save that address. Try again.":
     "No se pudo guardar esa dirección. Inténtalo de nuevo.",
-  "Could not follow the local stack. Try again.":
-    "No se pudo seguir el stack local. Inténtalo de nuevo.",
-  "Could not start the local stack. Try again.":
-    "No se pudo iniciar el stack local. Inténtalo de nuevo.",
   "Could not run the connection check. Try again.":
     "No se pudo comprobar la conexión. Inténtalo de nuevo.",
   "Setup bridge unavailable.": "El puente de configuración no está disponible.",
@@ -227,19 +210,12 @@ export const ES_MESSAGES: Record<string, string> = {
     "Tus bots y datos se trasladan. Docker se detiene, no se elimina.",
   Move: "Mover",
   "Keep Docker": "Mantener Docker",
-  "Nothing to install.": "Nada que instalar.",
-  "Your data stays on this computer.": "Tus datos se quedan en esta computadora.",
   "Connect to a server you or your team already run.":
     "Conéctate a un servidor que tú o tu equipo ya ejecutan.",
   "Anviq Agents needs Docker Desktop to run on this computer.":
     "Anviq Agents necesita Docker Desktop para ejecutarse en esta computadora.",
   "Anviq Agents needs Docker to run on this computer.":
     "Anviq Agents necesita Docker para ejecutarse en esta computadora.",
-  "Docker Desktop is a free app that runs Anviq Agents in the background. Install it and open it once.":
-    "Docker Desktop es una app gratuita que ejecuta Anviq Agents en segundo plano. Instálala y ábrela una vez.",
-  "Install Docker Engine and start it.": "Instala Docker Engine e inícialo.",
-  "Download Docker Desktop": "Descargar Docker Desktop",
-  "Install Docker": "Instalar Docker",
   "Docker is installed but not running. Open it to continue.":
     "Docker está instalado pero no se está ejecutando. Ábrelo para continuar.",
   "Starting {app}…": "Iniciando {app}…",
