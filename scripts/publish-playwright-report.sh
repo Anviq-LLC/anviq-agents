@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# A repository without report storage skips publishing.
+if [ -z "${AWS_ACCESS_KEY_ID:-}" ] && [ -z "${S3_BUCKET:-}" ]; then
+  echo "::notice::Report storage is not configured; skipping."
+  exit 0
+fi
+
 : "${AWS_ACCESS_KEY_ID:?AWS_ACCESS_KEY_ID is required}"
 : "${AWS_SECRET_ACCESS_KEY:?AWS_SECRET_ACCESS_KEY is required}"
 : "${S3_BUCKET:?S3_BUCKET is required}"

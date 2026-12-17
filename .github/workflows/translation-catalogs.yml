@@ -85,6 +85,10 @@ jobs:
           PATCH_DIR: ${{ runner.temp }}/translation-catalogs
         run: |
           set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::No token to open the catalog PR; skipping."
+            exit 0
+          fi
           pr="$(gh pr list --state open --head "$BRANCH" --json number,isCrossRepository \
             --jq '.[] | select(.isCrossRepository == false) | .number')"
           remote="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
