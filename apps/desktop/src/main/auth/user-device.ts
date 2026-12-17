@@ -6,10 +6,14 @@ import path from "node:path";
 import type { UserDeviceClientOptions } from "@anviq/adapters/user-device-client";
 import type {
   AnviqDesktopDevice,
+  DeviceAccessPermissions,
+  DevicePermissionPatch,
   UserDevicePairRequest,
   UserDevicePairResponse,
 } from "@anviq/contracts";
 import {
+  applyDevicePermissionPatch,
+  normalizeDevicePermissions,
   USER_DEVICE_PAIR_PATH,
   USER_DEVICE_PATH,
   USER_DEVICE_SESSION_PATH,
@@ -41,6 +45,8 @@ export type DeviceConsent = "allowed" | "declined";
 export interface SavedConsent {
   consent: DeviceConsent;
   userId: string | null;
+  /** Per-capability access rules; omitted in legacy files and normalized to defaults. */
+  permissions?: DeviceAccessPermissions;
 }
 
 const optionalString = (value: unknown) => (typeof value === "string" ? value : null);
@@ -107,7 +113,13 @@ export async function readDeviceConsent(
     // so that answer may not be the person's: ask again.
     if (saved.consent === "declined" && !("userId" in saved)) return null;
     return saved.consent === "allowed" || saved.consent === "declined"
-      ? { consent: saved.consent, userId: optionalString(saved.userId) }
+      ? {
+          consent: saved.consent,
+          userId: optionalString(saved.userId),
+          ...(saved.permissions
+            ? { permissions: normalizeDevicePermissions(saved.permissions) }
+            : {}),
+        }
       : null;
   } catch {
     return null;
@@ -117,11 +129,14 @@ export async function readDeviceConsent(
 export async function saveDeviceConsent(
   userDataDir: string,
   origin: string,
-  { consent, userId }: SavedConsent,
+  { consent, userId, permissions }: SavedConsent,
 ): Promise<void> {
   const file = deviceFile(userDataDir, origin, ".consent");
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  await writePrivateFile(file, JSON.stringify({ origin, consent, userId }));
+  await writePrivateFile(
+    file,
+    JSON.stringify({ origin, consent, userId, ...(permissions ? { permissions } : {}) }),
+  );
 }
 
 export async function deviceName(platform = process.platform): Promise<string> {
@@ -155,6 +170,7 @@ export function createUserDeviceAccess(deps: {
     events: {
       onRevoked: UserDeviceClientOptions["onRevoked"];
       authorize: () => Promise<boolean>;
+      permissions: () => DeviceAccessPermissions;
     },
   ) => { close(): void; cancelAll(): void };
 }) {
@@ -208,8 +224,13 @@ export function createUserDeviceAccess(deps: {
         if (current === origin) void pair();
       },
       authorize: () => authorize(origin),
+      permissions: () => currentPermissions(origin),
     });
     client = active;
+  }
+
+  function currentPermissions(origin: string): DeviceAccessPermissions {
+    return normalizeDevicePermissions(consent.get(origin)?.permissions);
   }
 
   function isAllowed(origin: string) {
@@ -218,8 +239,17 @@ export function createUserDeviceAccess(deps: {
     return choice?.consent === "allowed" && device !== undefined && choice.userId === device.userId;
   }
 
-  async function decide(origin: string, choice: DeviceConsent) {
-    const saved = { consent: choice, userId: paired.get(origin)?.userId ?? null };
+  async function decide(
+    origin: string,
+    choice: DeviceConsent,
+    permissions?: DeviceAccessPermissions,
+  ) {
+    const keptPermissions = permissions ?? consent.get(origin)?.permissions;
+    const saved: SavedConsent = {
+      consent: choice,
+      userId: paired.get(origin)?.userId ?? null,
+      ...(keptPermissions ? { permissions: normalizeDevicePermissions(keptPermissions) } : {}),
+    };
     consent.set(origin, saved);
     changes.set(origin, (changes.get(origin) ?? 0) + 1);
     const save = (consentSaves.get(origin) ?? Promise.resolve()).then(() =>
@@ -238,6 +268,21 @@ export function createUserDeviceAccess(deps: {
       save.catch(() => undefined),
     );
     await save;
+  }
+
+  async function updatePermissions(origin: string, next: DeviceAccessPermissions) {
+    if (origin !== current || !isAllowed(origin)) return;
+    const prev = currentPermissions(origin);
+    const normalized = normalizeDevicePermissions(next);
+    const tightened =
+      (prev.shell && !normalized.shell) ||
+      (prev.screen && !normalized.screen) ||
+      (prev.control && !normalized.control) ||
+      prev.allowedFolder !== normalized.allowedFolder;
+    await decide(origin, "allowed", normalized);
+    if (tightened && client?.origin === origin) {
+      client.cancelAll();
+    }
   }
 
   function ask(origin: string) {
@@ -433,9 +478,24 @@ export function createUserDeviceAccess(deps: {
     },
     /** Pairs the current server when it is not paired yet, e.g. once the person signs in. */
     pair,
-    state(origin: string): Omit<AnviqDesktopDevice, "name"> | null {
+    state(origin: string): Omit<AnviqDesktopDevice, "name" | "permissions"> | null {
       if (origin !== current) return null;
       return { deviceId: paired.get(origin)?.deviceId ?? null, allowed: isAllowed(origin) };
+    },
+    permissions(origin: string): DeviceAccessPermissions | null {
+      if (origin !== current) return null;
+      return currentPermissions(origin);
+    },
+    async setPermissions(origin: string, patch: DevicePermissionPatch) {
+      if (origin !== current || !isAllowed(origin)) return;
+      await updatePermissions(
+        origin,
+        applyDevicePermissionPatch(currentPermissions(origin), patch),
+      );
+    },
+    async setAllowedFolder(origin: string, folder: string | null) {
+      if (origin !== current || !isAllowed(origin)) return;
+      await updatePermissions(origin, { ...currentPermissions(origin), allowedFolder: folder });
     },
     /**
      * Turning it on asks with the native prompt and keeps the answer only once this computer is

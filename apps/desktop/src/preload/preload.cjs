@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld("anviqDesktop", {
   device: {
     state: () => ipcRenderer.invoke("desktop.device.state"),
     setAllowed: (allowed) => ipcRenderer.invoke("desktop.device.setAllowed", allowed),
+    setPermissions: (patch) => ipcRenderer.invoke("desktop.device.setPermissions", patch),
+    pickFolder: () => ipcRenderer.invoke("desktop.device.pickFolder"),
   },
   locale: {
     set: (locale) => ipcRenderer.invoke("desktop.locale.set", locale),
