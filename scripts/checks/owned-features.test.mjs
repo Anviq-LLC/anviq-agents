@@ -81,6 +81,16 @@ const FEATURES = {
       "this-computer-pick-folder",
     ],
   },
+  "windows physical screen input": {
+    "packages/adapters/src/computers/screens/win32-input.ts": [
+      "createWin32PhysicalInput",
+      "encodeUnicodeTextInputs",
+    ],
+    "packages/adapters/src/computers/screens/agent-desktop-host-screen.ts": [
+      "captureFallback",
+      "physicalInput",
+    ],
+  },
 };
 
 for (const [feature, files] of Object.entries(FEATURES)) {

@@ -8,6 +8,7 @@ import type { AgentDesktopHostScreenOptions } from "@anviq/adapters/agent-deskto
 import {
   agentDesktopCli,
   createAgentDesktopHostScreen,
+  createWin32PhysicalInput,
 } from "@anviq/adapters/agent-desktop-host-screen";
 import { createCuaHostScreen, cuaDriverConnector } from "@anviq/adapters/cua-host-screen";
 import type { HostScreen } from "@anviq/adapters/host-screen";
@@ -169,6 +170,7 @@ export function createDesktopHostScreen(options: {
   /** A locked screen hides every window, so apps opened behind it show none. */
   locked: () => boolean;
   fitImage?: AgentDesktopHostScreenOptions["fitImage"];
+  captureFallback?: AgentDesktopHostScreenOptions["captureFallback"];
 }): HostScreen | undefined {
   let screen: HostScreen;
   if (options.platform === "darwin")
@@ -183,6 +185,8 @@ export function createDesktopHostScreen(options: {
       run: agentDesktopCli({ command: options.driver, home: options.home }),
       selfPid: process.pid,
       fitImage: options.fitImage,
+      physicalInput: createWin32PhysicalInput({ selfPid: process.pid }),
+      captureFallback: options.captureFallback,
     });
   else return undefined;
   const unlocked = () => {
