@@ -5,14 +5,14 @@ import { ProviderSettingsFieldSchema } from "../models/provider-settings.js";
  * An integration provider's id. Opaque here: the adapters own the list of providers and check an
  * id against it.
  */
-export const IntegrationProviderIdSchema = z.string().min(1).max(64);
+const IntegrationProviderIdSchema = z.string().min(1).max(64);
 export type IntegrationProviderId = z.infer<typeof IntegrationProviderIdSchema>;
 /** A provider and the credentials its adapter asks for; the adapter checks them. */
 export const IntegrationProviderConfigSchema = z
   .object({ provider: IntegrationProviderIdSchema })
   .catchall(z.string().trim().max(16384));
 export type IntegrationProviderConfig = z.infer<typeof IntegrationProviderConfigSchema>;
-export const IntegrationProviderSetupSchema = z.object({
+const IntegrationProviderSetupSchema = z.object({
   id: IntegrationProviderIdSchema,
   displayName: z.string().optional(),
   fields: z.array(ProviderSettingsFieldSchema).optional(),

@@ -273,6 +273,10 @@ export function createLiveSession(
   return session;
 }
 
+function asLiveSocket(socket: unknown): LiveSocket {
+  return socket as LiveSocket;
+}
+
 export function openLiveSocket(
   request: OpenLiveVoice,
   config: LiveSessionConfig & { url: string },
@@ -280,7 +284,7 @@ export function openLiveSocket(
   const socket = new WebSocket(config.url, {
     headers: { authorization: `Bearer ${request.apiKey}` },
   });
-  return createLiveSession(request, socket as unknown as LiveSocket, config);
+  return createLiveSession(request, asLiveSocket(socket), config);
 }
 
 function functionCallFrom(

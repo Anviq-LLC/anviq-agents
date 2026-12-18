@@ -1,3 +1,4 @@
+import { isRecord } from "@anviq/core";
 import type { Api, Model, SimpleStreamOptions } from "@earendil-works/pi-ai";
 
 /**
@@ -221,8 +222,4 @@ function sanitizeSchemaMap(map: Record<string, unknown>): Record<string, unknown
     next[name] = sanitized;
   }
   return changed ? next : map;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value != null && typeof value === "object" && !Array.isArray(value);
 }

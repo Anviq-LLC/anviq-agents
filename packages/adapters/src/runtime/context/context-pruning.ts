@@ -1,3 +1,4 @@
+import { modelImageLimitError } from "@anviq/core";
 import type { Message } from "@earendil-works/pi-ai";
 import {
   SCREENSHOT_REMOVED_NOTE,
@@ -85,14 +86,9 @@ export function pruneComputerScreenshotContext(
   const imageLimit = normalizedImageLimit(maxImagesPerPrompt);
   let remaining = DEFAULT_COMPUTER_SCREENSHOTS_TO_KEEP;
   if (imageLimit !== undefined) {
-    const userImages = messages.reduce(
-      (count, message) => (isToolImageMessage(message) ? count : count + imagePartCount(message)),
-      0,
-    );
+    const userImages = userImageCount(messages);
     if (userImages > imageLimit) {
-      throw new ModelImageLimitError(
-        `The configured model image limit is ${imageLimit}, but the prompt contains ${userImages} user images.`,
-      );
+      throw new ModelImageLimitError(modelImageLimitError(imageLimit));
     }
     remaining = Math.min(remaining, imageLimit - userImages);
   }
@@ -105,17 +101,26 @@ export function pruneComputerScreenshotContext(
       remaining -= images;
       continue;
     }
+    // Keep this result's latest images that still fit the budget, then close it: every older
+    // result is pruned.
+    const keepFromImage = images - remaining;
+    let imagesSeen = 0;
     transformed ??= [...messages];
     transformed[index] = {
       ...message,
       content: [
-        ...message.content.filter((part) => part.type !== "image"),
+        ...message.content.filter((part) => {
+          if (part.type !== "image") return true;
+          imagesSeen += 1;
+          return imagesSeen > keepFromImage;
+        }),
         {
           type: "text",
           text: isComputerScreenshot(message) ? SCREENSHOT_REMOVED_NOTE : TOOL_IMAGE_REMOVED_NOTE,
         },
       ],
     };
+    remaining = 0;
   }
   return transformed ?? messages;
 }
@@ -135,6 +140,27 @@ export function imagePartCount(message: Message): number {
   if (!Array.isArray(message.content)) return 0;
   return (message.content as Array<{ type: string }>).filter((part) => part.type === "image")
     .length;
+}
+
+export function unreadToolResults(messages: Message[]): ToolResultMessage[] {
+  const latestReply = messages.findLastIndex((message) => message.role === "assistant");
+  return messages.slice(latestReply + 1).filter((message) => message.role === "toolResult");
+}
+
+function userImageCount(messages: Message[]): number {
+  return messages.reduce(
+    (count, message) => (message.role === "toolResult" ? count : count + imagePartCount(message)),
+    0,
+  );
+}
+
+/** Keep the unread tool images the ordinary rebuild would retain in addition to user images. */
+export function requiredRebuildImageCount(messages: Message[]): number {
+  const unreadImages = unreadToolResults(pruneStalePageStateContext(messages)).reduce(
+    (count, message) => count + imagePartCount(message),
+    0,
+  );
+  return userImageCount(messages) + Math.min(unreadImages, DEFAULT_COMPUTER_SCREENSHOTS_TO_KEEP);
 }
 
 function isToolImageMessage(message: Message | undefined): message is ToolResultMessage {

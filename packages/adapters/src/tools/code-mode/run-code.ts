@@ -15,9 +15,7 @@ export interface CodeToolHost {
   taint(): Promise<void>;
 }
 
-export type CodeRunResult =
-  | { result: unknown; logs?: string[] }
-  | { error: string; logs?: string[] };
+type CodeRunResult = { result: unknown; logs?: string[] } | { error: string; logs?: string[] };
 
 export async function runCode(
   code: string,

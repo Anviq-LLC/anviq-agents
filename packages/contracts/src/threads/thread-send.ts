@@ -1,7 +1,25 @@
 import * as z from "zod";
 import { Id } from "../ids.js";
+import { NativeCalendarDeviceKey } from "../personal-calendar/personal-calendar.js";
 import { ATTACHMENT_COUNT_CEILING } from "./attachments.js";
-import { REPLY_QUOTE_MAX_LENGTH, THREAD_MESSAGE_TEXT_MAX_LENGTH } from "./thread.js";
+import { MAX_POINT_SOURCES, PointSourceInputSchema } from "./point-sources.js";
+import {
+  messageTextFits,
+  REPLY_QUOTE_MAX_LENGTH,
+  THREAD_MESSAGE_TEXT_MAX_LENGTH,
+} from "./thread.js";
+import { MAX_REPLY_QUOTES, REPLY_QUOTE_COMMENT_MAX_LENGTH } from "./thread-message.js";
+
+/** A passage a send quotes: the picked text, which the server checks against its message. */
+const ReplyQuoteInputSchema = z.object({
+  messageId: Id,
+  text: z.string().trim().min(1).max(REPLY_QUOTE_MAX_LENGTH),
+  comment: z.string().trim().max(REPLY_QUOTE_COMMENT_MAX_LENGTH).optional(),
+});
+export type ReplyQuoteInput = z.infer<typeof ReplyQuoteInputSchema>;
+
+/** The code of a send refused because the bot switched between shared and private chats. */
+export const CHAT_MOVED_ERROR_CODE = "CHAT_MOVED";
 
 export const threadTarget = z
   .object({
@@ -27,7 +45,7 @@ const structuredMentionTarget = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("connector"), id: Id }),
 ]);
 
-const threadSendFields = threadTarget.safeExtend({
+const sendFields = threadTarget.safeExtend({
   imageHandling: z.enum(["confirm", "file"]).optional(),
   text: z.string().max(THREAD_MESSAGE_TEXT_MAX_LENGTH).optional(),
   artifactIds: z.array(Id).max(ATTACHMENT_COUNT_CEILING).optional(),
@@ -38,18 +56,69 @@ const threadSendFields = threadTarget.safeExtend({
     .optional(),
   replyToMessageId: Id.optional(),
   replyQuote: z.string().trim().min(1).max(REPLY_QUOTE_MAX_LENGTH).optional(),
+  /** Passages picked from messages in this chat, in order, each with an optional comment. */
+  replyQuotes: z.array(ReplyQuoteInputSchema).min(1).max(MAX_REPLY_QUOTES).optional(),
+  nativeCalendarDeviceKey: NativeCalendarDeviceKey.optional(),
   /** Sent from the open page: a reply to its card that quotes nothing. */
   fromPage: z.literal(true).optional(),
+  pointSources: z.array(PointSourceInputSchema).min(1).max(MAX_POINT_SOURCES).optional(),
   clientNonce: z.string().min(1).max(200).optional(),
+  /** The chat the client shows; the send is refused when the bot's chat for this person moved. */
+  expectedThreadId: Id.optional(),
 });
 
+const threadSendFields = sendFields.superRefine((input, ctx) => {
+  if (!input.pointSources) return;
+  if (!input.botId || input.groupId) ctx.addIssue({ code: "custom", path: ["pointSources"] });
+  const crops = new Set<string>();
+  for (const [index, { role, imageArtifactId: id }] of input.pointSources.entries()) {
+    if (id ? !input.artifactIds?.includes(id) || crops.has(id) : role === "region")
+      ctx.addIssue({ code: "custom", path: ["pointSources", index, "imageArtifactId"] });
+    if (id) crops.add(id);
+  }
+});
+
+export function sendHasContent(input: {
+  text?: string;
+  artifactIds?: readonly string[];
+  replyQuotes?: readonly unknown[];
+  pointSources?: readonly unknown[];
+}): boolean {
+  return Boolean(
+    input.text?.trim() ||
+      input.artifactIds?.length ||
+      input.replyQuotes?.length ||
+      input.pointSources?.length,
+  );
+}
+
 export const threadSendInput = threadSendFields.superRefine((input, ctx) => {
-  const text = input.text?.trim() ?? "";
-  const artifactIds = input.artifactIds ?? [];
-  if (!text && artifactIds.length === 0) {
+  if (!sendHasContent(input)) {
     ctx.addIssue({
       code: "custom",
-      message: "Provide text or at least one attachment",
+      message: "Provide text, at least one attachment, or a quote",
+      path: ["text"],
+    });
+  }
+  if (input.replyQuotes && (input.replyToMessageId || input.replyQuote || input.fromPage)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "replyQuotes replaces replyToMessageId and replyQuote",
+      path: ["replyQuotes"],
+    });
+  }
+  // Comments are saved ahead of the text, so together they keep to the message limit.
+  if (
+    input.replyQuotes &&
+    !messageTextFits(
+      [...input.replyQuotes.map((quote) => quote.comment), input.text?.trim()]
+        .filter(Boolean)
+        .join("\n\n"),
+    )
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "The message and its quote comments are too long",
       path: ["text"],
     });
   }

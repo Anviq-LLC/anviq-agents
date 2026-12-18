@@ -1,0 +1,47 @@
+import type { Bot, VoiceStatus } from "@anviq/contracts";
+import { setCallMinimized, startCall, useCallSession } from "../../lib/calls/call-session";
+import { useCallVoice } from "../../lib/calls/device-voice";
+import { selectedSpaceId } from "../../lib/query/rpc";
+
+/** The call in progress, and calling a bot from the chat. */
+export function useBotCall({
+  phoneCallsEnabled,
+  voiceStatus,
+  openVoiceSettings,
+}: {
+  phoneCallsEnabled: boolean;
+  voiceStatus: VoiceStatus | null;
+  openVoiceSettings: () => void;
+}) {
+  const call = useCallSession();
+  const voice = useCallVoice(phoneCallsEnabled ? voiceStatus : null);
+  function callBot(bot: Bot) {
+    if (!phoneCallsEnabled) return;
+    if (!voice.ready) {
+      openVoiceSettings();
+      return;
+    }
+    startCall({
+      botId: bot.id,
+      botName: bot.name,
+      botColor: bot.color,
+      botAvatarSet: bot.avatarSet,
+      deviceVoice: voice.deviceVoice,
+      transcribe: Boolean(voiceStatus?.transcribe),
+      realtime: Boolean(voiceStatus?.realtime && !voice.deviceVoice),
+      threadId: bot.threadId,
+      live: voiceStatus?.live === true,
+      spaceId: selectedSpaceId(),
+    });
+  }
+  function voiceCallFor(bot: Bot | undefined) {
+    if (!phoneCallsEnabled || !bot) return undefined;
+    const active = call?.botId === bot.id;
+    return {
+      ready: voice.ready,
+      active,
+      open: () => (active ? setCallMinimized(false) : callBot(bot)),
+    };
+  }
+  return { call, callBot, voiceCallFor, voice };
+}

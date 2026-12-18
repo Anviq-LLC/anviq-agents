@@ -1,9 +1,9 @@
 import type { BillingStatus, HeldCreditAmount } from "@anviq/contracts";
 import {
-  ByokTierSchema,
+  ByokIntervalSchema,
   byokTierChangeOffered,
+  byokTrialRenewalOffered,
   byokYearlySwitchSavings,
-  COMPUTER_SIZE_SPECS,
   creditAmountChoices,
   DEFAULT_MONTHLY_CREDIT_AMOUNT,
   HeldCreditAmountSchema,
@@ -11,8 +11,15 @@ import {
   MODEL_CREDIT_AMOUNTS,
   ModelCreditAmountSchema,
 } from "@anviq/contracts";
+import { ownKeySubscriptionCents, subscribedTier, tierPriceCents } from "@anviq/core";
 import { writeSaved } from "@anviq/core/query";
-import { computerUsageDetails } from "@anviq/i18n/computer-usage";
+import {
+  formatBillingAmount,
+  formatBillingDate,
+  formatMonthlyPrice,
+  planUsageLabel,
+} from "@anviq/i18n/billing";
+import { computerUsageDetails, tierComputerDescription } from "@anviq/i18n/computer-usage";
 import { MenuView } from "@expo/ui/community/menu";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -25,34 +32,22 @@ import {
   useStackedSettings,
 } from "../../components/settings/settings-group";
 import { selectedSpaceId } from "../../lib/api/api";
-import {
-  currentPlan,
-  openBillingPage,
-  ownKeySubscriptionCents,
-  planEndsAt,
-} from "../../lib/billing/billing";
+import { currentPlan, openBillingPage, planEndsAt } from "../../lib/billing/billing";
 import { rememberReferral } from "../../lib/billing/referral";
-import { dateLocaleForUi } from "../../lib/i18n/i18n";
+import { useDateLocale } from "../../lib/i18n/i18n";
 import { useSideInsets } from "../../lib/layout/side-insets";
-import { analyticsSurface } from "../../lib/native/analytics-surface";
+import { analyticsClient } from "../../lib/native/analytics-surface";
 import type { SaveSend } from "../../lib/query/query";
 import { formRead, queryClient, rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 import type { SettingsTarget } from "../../lib/query/settings-target";
 import { openFromSettingsSheet } from "../../lib/settings/settings-sheet";
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(dateLocaleForUi(), {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
 export default function BillingScreen() {
   const sideInsets = useSideInsets();
   const stacked = useStackedSettings();
   const { t } = useLingui();
+  const locale = useDateLocale();
   const router = useRouter();
   const [amount, setAmount] = useState<HeldCreditAmount>(DEFAULT_MONTHLY_CREDIT_AMOUNT);
   // This screen shows the Space it opened in; its reads and saves stay there.
@@ -81,27 +76,30 @@ export default function BillingScreen() {
   useEffect(() => {
     if (readError && focused.current) Alert.alert(t`Could not load billing`);
   }, [readError, errorUpdatedAt, t]);
+  type BillingChange = (send: SaveSend) => Promise<BillingStatus | undefined>;
   const change = useSave({
     target,
     stale: [usageRead.queryKey],
-    save: async (work: (send: SaveSend) => Promise<BillingStatus | undefined>, send) => {
+    save: async ({ work }: { work: BillingChange; failure?: string }, send) => {
       const next = await work(send);
       if (next) await writeSaved(queryClient, statusRead.queryKey, () => next);
     },
-    onFailed: (error) =>
+    onFailed: (error, { failure }) =>
       Alert.alert(
-        (error as { status?: number }).status === 402
-          ? t`Your card was not charged`
-          : t`Could not update billing`,
+        failure ??
+          ((error as { status?: number }).status === 402
+            ? t`Your card was not charged`
+            : t`Could not update billing`),
       ),
   });
   const pending = change.pending;
-  const action = change.run;
+  const action = (work: BillingChange, failure?: string) => change.run({ work, failure });
   if (!status) return null;
   const usageDetails =
-    status.canManage && showComputerUsage
-      ? computerUsageDetails(computerUsage, dateLocaleForUi())
-      : null;
+    status.canManage && showComputerUsage ? computerUsageDetails(computerUsage, locale) : null;
+  const usd = (cents: number) => formatBillingAmount(cents, "usd", locale);
+  const monthly = (cents: number) => formatMonthlyPrice(cents, locale);
+  const formatDate = (iso: string) => formatBillingDate(iso, locale);
 
   const plan = currentPlan(status);
   const endsAt = planEndsAt(status);
@@ -118,25 +116,20 @@ export default function BillingScreen() {
   const annualCents = status.byokAnnualPriceCents;
   const tiers = status.byokTiers ?? [];
   type TierOffer = (typeof tiers)[number];
-  const currentTier = ownKeyCents
-    ? tiers.find((offer) => offer.tier === ByokTierSchema.catch("standard").parse(status.byokTier))
-    : undefined;
+  const currentTier = ownKeyCents ? subscribedTier(status) : undefined;
   const tierChange = byokTierChangeOffered(status);
   const interval = status.byokInterval ?? "month";
-  const tierCents = (offer: TierOffer) =>
-    interval === "year" ? offer.annualPriceCents : offer.monthlyPriceCents;
+  const tierCents = (offer: TierOffer) => tierPriceCents(offer, interval);
   /** "$49 / month", at the plan's interval. */
   const tierPrice = (cents: number) => {
-    const price = `$${cents / 100}`;
+    const price = usd(cents);
     return interval === "year" ? t`${price} / year` : t`${price} / month`;
   };
-  const tierComputer = (offer: TierOffer) =>
-    t`${ph({ vcpus: COMPUTER_SIZE_SPECS[offer.computerSize].vcpus })} vCPU, ${ph({ memoryGb: COMPUTER_SIZE_SPECS[offer.computerSize].memoryGb })} GB, ${ph({ hours: offer.computerHours })} computer hours a month`;
   const changeTier = (offer: TierOffer, cents: number) =>
     Alert.alert(
       t`Switch to ${ph({ name: offer.name })}?`,
       // What the tier gives, then how the change bills.
-      `${tierComputer(offer)}\n\n${
+      `${tierComputerDescription(offer)}\n\n${
         status.state === "trialing"
           ? t`Your plan becomes ${ph({ price: tierPrice(cents) })} when your trial ends.`
           : cents > (ownKeyCents ?? 0)
@@ -151,10 +144,42 @@ export default function BillingScreen() {
         },
       ],
     );
+  // Each billing period lists the tiers offered at it; an action's id names both.
+  const renewalChoices = byokTrialRenewalOffered(status)
+    ? ByokIntervalSchema.options.flatMap((period) => {
+        const subactions = tiers.flatMap((offer) => {
+          // The plan the trial already has keeps the price it was started at.
+          const kept = period === interval && offer.tier === currentTier?.tier;
+          const cents = kept ? ownKeyCents : tierPriceCents(offer, period);
+          if (cents === null) return [];
+          const price = usd(cents);
+          return [
+            {
+              id: `${period}:${offer.tier}`,
+              title:
+                period === "year"
+                  ? t`${ph({ name: offer.name })}, ${price} / year`
+                  : t`${ph({ name: offer.name })}, ${price} / month`,
+              state: kept ? ("on" as const) : ("off" as const),
+            },
+          ];
+        });
+        return subactions.length
+          ? [
+              {
+                id: period,
+                title: period === "year" ? t`Yearly` : t`Monthly`,
+                displayInline: true,
+                subactions,
+              },
+            ]
+          : [];
+      })
+    : [];
   const tierRow = currentTier ? (
     <SettingsRow
       title={currentTier.name}
-      detail={tierComputer(currentTier)}
+      detail={tierComputerDescription(currentTier)}
       chevron={tierChange ? "down" : undefined}
       disabled={pending}
     />
@@ -171,8 +196,8 @@ export default function BillingScreen() {
           detail={
             ownKeyCents
               ? status.byokInterval === "year"
-                ? t`${ph({ price: `$${ownKeyCents / 100}` })} / year`
-                : t`${ph({ price: `$${ownKeyCents / 100}` })} / month`
+                ? t`${ph({ price: usd(ownKeyCents) })} / year`
+                : t`${ph({ price: usd(ownKeyCents) })} / month`
               : undefined
           }
           value={
@@ -181,7 +206,9 @@ export default function BillingScreen() {
               : plan === "byok"
                 ? t`Your subscription or API key`
                 : plan === "credits"
-                  ? t`Anviq Agents credits`
+                  ? status.planUsage
+                    ? t`AI included`
+                    : t`Anviq Agents credits`
                   : t`None`
           }
         />
@@ -228,8 +255,8 @@ export default function BillingScreen() {
               Alert.alert(
                 t`Switch to yearly?`,
                 status.state === "trialing"
-                  ? t`Your plan becomes ${ph({ price: `$${annualCents / 100}` })} / year when your trial ends.`
-                  : t`Your card is charged ${ph({ price: `$${annualCents / 100}` })} today, less the unused part of this month.`,
+                  ? t`Your plan becomes ${ph({ price: usd(annualCents) })} / year when your trial ends.`
+                  : t`Your card is charged ${ph({ price: usd(annualCents) })} today, less the unused part of this month.`,
                 [
                   { text: t`Cancel`, style: "cancel" },
                   {
@@ -265,7 +292,9 @@ export default function BillingScreen() {
           ) : null}
           {status.canManage ? (
             <SettingsRow
-              title={t`Hours by computer`}
+              title={
+                status.standardComputerHours ? t`Standard hours by computer` : t`Hours by computer`
+              }
               chevron={showComputerUsage ? "down" : "right"}
               accessibilityState={{ expanded: showComputerUsage }}
               onPress={() => setShowComputerUsage((open) => !open)}
@@ -283,7 +312,7 @@ export default function BillingScreen() {
                 Alert.alert(
                   t`Start your plan now?`,
                   ownKeyCents
-                    ? t`Your trial ends and your card is charged ${ph({ price: `$${ownKeyCents / 100}` })} today.`
+                    ? t`Your trial ends and your card is charged ${ph({ price: usd(ownKeyCents) })} today.`
                     : t`Your trial ends and your card is charged today.`,
                   [
                     { text: t`Cancel`, style: "cancel" },
@@ -296,7 +325,22 @@ export default function BillingScreen() {
               }
             />
           ) : null}
-          {cancelledTrial && status.canManage && status.hasCustomer ? (
+          {renewalChoices.length ? (
+            <MenuView
+              actions={renewalChoices}
+              onPressAction={({ nativeEvent }) => {
+                const [period, tier] = nativeEvent.event.split(":");
+                const offer = tiers.find((candidate) => candidate.tier === tier);
+                const chosen = ByokIntervalSchema.safeParse(period).data;
+                if (offer && chosen)
+                  action((send) =>
+                    send("billing/renewTrial", { tier: offer.tier, interval: chosen }),
+                  );
+              }}
+            >
+              <SettingsRow title={t`Renew plan`} chevron="down" disabled={pending} />
+            </MenuView>
+          ) : cancelledTrial && status.canManage && status.hasCustomer ? (
             <SettingsRow
               title={t`Renew plan`}
               disabled={pending}
@@ -328,30 +372,64 @@ export default function BillingScreen() {
       ) : null}
       {credits ? (
         <SettingsGroup
-          label={t`Credits`}
+          label={status.planUsage ? t`AI usage` : t`Credits`}
           footer={
-            recurring ? t`Monthly credits expire at renewal. Top-ups do not expire.` : undefined
+            status.planUsage
+              ? status.cancelAtPeriodEnd
+                ? t`Ends ${ph({ date: formatDate(status.planUsage.resetsAt) })}`
+                : t`Resets ${ph({ date: formatDate(status.planUsage.resetsAt) })}`
+              : recurring
+                ? t`Monthly credits expire at renewal. Top-ups do not expire.`
+                : undefined
           }
         >
-          <SettingsRow
-            title={t`Available credits`}
-            value={`$${(status.balanceUsd ?? 0).toFixed(2)}`}
-          />
+          {status.planUsage ? (
+            <>
+              <SettingsRow
+                title={t`Used this month`}
+                value={t`${ph({ percent: Math.round(status.planUsage.usedPercent) })}%`}
+              />
+              {status.planUsage.extraUsd ? (
+                <SettingsRow
+                  title={t`Extra usage left`}
+                  value={new Intl.NumberFormat(locale, {
+                    style: "currency",
+                    currency: "USD",
+                  }).format(status.planUsage.extraUsd)}
+                />
+              ) : null}
+            </>
+          ) : (
+            <SettingsRow
+              title={t`Available credits`}
+              value={new Intl.NumberFormat(locale, {
+                style: "currency",
+                currency: "USD",
+              }).format(status.balanceUsd ?? 0)}
+            />
+          )}
           {status.canManage && recurring ? (
             <>
               <MenuView
-                actions={creditAmountChoices(amount).map((value) => ({
-                  id: String(value),
-                  title: `$${value / 100} / month`,
-                  state: amount === value ? ("on" as const) : ("off" as const),
-                }))}
+                actions={creditAmountChoices(
+                  HeldCreditAmountSchema.catch(amount).parse(status.monthlyAmountCents),
+                ).map((value) => {
+                  const usage = planUsageLabel(value, locale);
+                  return {
+                    id: String(value),
+                    title: usage
+                      ? t`${ph({ price: monthly(value) })}, ${ph({ usage })}`
+                      : monthly(value),
+                    state: amount === value ? ("on" as const) : ("off" as const),
+                  };
+                })}
                 onPressAction={({ nativeEvent }) =>
                   setAmount(HeldCreditAmountSchema.parse(Number(nativeEvent.event)))
                 }
               >
                 <SettingsRow
-                  title={t`Monthly credits`}
-                  value={`$${amount / 100} / month`}
+                  title={t`Monthly plan`}
+                  value={monthly(amount)}
                   chevron="down"
                   disabled={pending}
                 />
@@ -380,7 +458,7 @@ export default function BillingScreen() {
             <MenuView
               actions={MODEL_CREDIT_AMOUNTS.map((value) => ({
                 id: String(value),
-                title: `$${value / 100}`,
+                title: usd(value),
               }))}
               onPressAction={({ nativeEvent }) =>
                 action(async (send) => {
@@ -394,7 +472,7 @@ export default function BillingScreen() {
               }
             >
               <SettingsRow
-                title={t`Add credits`}
+                title={status.planUsage ? t`Add extra usage` : t`Add credits`}
                 chevron="right"
                 disabled={pending || !status.creditPurchasesEnabled}
               />
@@ -408,7 +486,7 @@ export default function BillingScreen() {
                 action(async (send) => {
                   await send("billing/selectFunding", {
                     funding: "credits",
-                    surface: analyticsSurface(),
+                    ...analyticsClient(),
                   });
                   router.replace("/models");
                   return undefined;

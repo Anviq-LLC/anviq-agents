@@ -12,13 +12,12 @@ export const NoteContent = z
   .refine((text) => new TextEncoder().encode(text).length <= MEMORY_NOTE_MAX_BYTES);
 
 /** Who saved a revision: the reader, a teammate, a bot during a run, or nobody known (an import). */
-export const MemoryRevisionAuthorSchema = z.discriminatedUnion("kind", [
+const MemoryRevisionAuthorSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("you") }),
   z.object({ kind: z.literal("teammate"), name: z.string() }),
   z.object({ kind: z.literal("bot"), name: z.string() }),
   z.object({ kind: z.literal("unknown") }),
 ]);
-export type MemoryRevisionAuthor = z.infer<typeof MemoryRevisionAuthorSchema>;
 
 export const MemoryRevisionEntrySchema = z.object({
   revision: z.number().int(),

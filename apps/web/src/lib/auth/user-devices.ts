@@ -1,5 +1,5 @@
 import type { UserDeviceRequest } from "@anviq/core";
-import { listUserDevicesWith, readBoundedJsonResponse, removeUserDeviceWith } from "@anviq/core";
+import { listPairedDevicesWith, readBoundedJsonResponse, removeUserDeviceWith } from "@anviq/core";
 import { t } from "@lingui/core/macro";
 
 const request: UserDeviceRequest = async (path, method) => {
@@ -16,7 +16,7 @@ const request: UserDeviceRequest = async (path, method) => {
 };
 
 export function listUserDevices() {
-  return listUserDevicesWith(request, t`Could not load`);
+  return listPairedDevicesWith(request, t`Could not load`);
 }
 
 export function removeUserDevice(deviceId: string) {

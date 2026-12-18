@@ -1,4 +1,4 @@
-import { Button, buttonVariants, toast } from "@anviq/ui-web";
+import { Button, buttonVariants, FormActions, toast } from "@anviq/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Star } from "lucide-react";
 
@@ -59,7 +59,7 @@ function GitHubStarPrompt() {
         <Star aria-hidden className="size-4 fill-current text-warning" strokeWidth={1.75} />
         <Trans>Enjoying Anviq Agents?</Trans>
       </p>
-      <div className="mt-3 flex items-center justify-end gap-2">
+      <FormActions className="mt-3">
         <Button variant="ghost" onClick={close}>
           <Trans>Not now</Trans>
         </Button>
@@ -72,7 +72,7 @@ function GitHubStarPrompt() {
         >
           <Trans>Star on GitHub</Trans>
         </a>
-      </div>
+      </FormActions>
     </aside>
   );
 }

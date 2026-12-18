@@ -6,14 +6,26 @@ import {
   isEmptyBotMemory,
   MEMORY_NOTE_MAX_BYTES,
 } from "@anviq/contracts";
+import { activeOrganizationForSpace, canShareWithOrganization, sortOwnSkills } from "@anviq/core";
 import { fetchFresh, writeSaved } from "@anviq/core/query";
-import { Badge, Button, OptionSelect, SectionHeading, Skeleton, Textarea } from "@anviq/ui-web";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Field,
+  FieldLabel,
+  FormActions,
+  OptionSelect,
+  SectionHeading,
+  Skeleton,
+  Textarea,
+} from "@anviq/ui-web";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@anviq/ui-web/components/ui/tooltip";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ORPCError } from "@orpc/client";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   AvailabilityControl,
   AvailabilityLabel,
@@ -23,6 +35,7 @@ import {
 import { downloadArtifactBytes } from "../../lib/pages/artifact-open";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { useSpaceRpc } from "../../lib/query/space-rpc";
+import { useOrganizations } from "../../lib/spaces/organizations";
 import { MemoryNotePanel } from "../memory/MemoryNotePanel";
 import type { ImportSummary } from "../memory/MemoryToolbar";
 import { MemoryToolbar } from "../memory/MemoryToolbar";
@@ -585,7 +598,23 @@ Steps the agent should follow.
 `;
 
 /** Your own skills in this space, plus the built-in ones; plugin skills are listed by plugin. */
-export function AgentSkills() {
+export function AgentSkills({
+  onCreateWithChat,
+  hideCreateButton = false,
+  hasExternalSkills = false,
+  createRequest = 0,
+}: {
+  onCreateWithChat?: () => void;
+  hideCreateButton?: boolean;
+  hasExternalSkills?: boolean;
+  /** Incrementing this opens the inline new-skill editor when controlled by a parent menu. */
+  createRequest?: number;
+} = {}) {
+  const organizationList = useOrganizations();
+  const canShare = canShareWithOrganization(activeOrganizationForSpace(organizationList));
+  const organizationScopeId = useId();
+  const [forOrganization, setForOrganization] = useState(false);
+
   const rpc = useSpaceRpc();
   const { t } = useLingui();
   const queries = useSpaceQueries();
@@ -593,7 +622,7 @@ export function AgentSkills() {
   // The same list the composer offers as skill mentions, so a change here shows there at once.
   const list = queries.agentSkills.list.queryOptions();
   const listQuery = useQuery({ ...list, refetchOnMount: "always" });
-  const skills = (listQuery.data ?? NO_SKILLS).filter((skill) => skill.source !== "plugin");
+  const skills = sortOwnSkills(listQuery.data ?? NO_SKILLS);
   const loading = listQuery.isPending;
   const [open, setOpen] = useState<AgentSkill | null>(null);
   const [creating, setCreating] = useState(false);
@@ -615,6 +644,24 @@ export function AgentSkills() {
     },
     [],
   );
+
+  const handledCreateRequest = useRef(createRequest);
+  const editorStateRef = useRef({ busy, creating, open: Boolean(open) });
+  editorStateRef.current = { busy, creating, open: Boolean(open) };
+
+  useEffect(() => {
+    if (createRequest <= handledCreateRequest.current) return;
+    handledCreateRequest.current = createRequest;
+    const state = editorStateRef.current;
+    if (state.busy || state.creating || state.open) return;
+    selection.current += 1;
+    setOpen(null);
+    setForOrganization(false);
+    setCreating(true);
+    setConfirmingDelete(false);
+    setDraft(NEW_SKILL_TEMPLATE);
+    setError(null);
+  }, [createRequest]);
 
   async function openSkill(entry: AgentSkillCatalogEntry) {
     if (busy) return;
@@ -640,7 +687,10 @@ export function AgentSkills() {
     setError(null);
     try {
       if (creating) {
-        await rpc.agentSkills.create({ content: draft });
+        await rpc.agentSkills.create({
+          content: draft,
+          ...(forOrganization ? { organization: true } : {}),
+        });
       } else if (open) {
         await rpc.agentSkills.update({ skillId: open.id, content: draft });
       }
@@ -691,7 +741,7 @@ export function AgentSkills() {
     <div data-testid="bot-knowledge-skills">
       {error ? <div className="px-2.5 pb-2 text-body-sm text-destructive">{error}</div> : null}
       {loading ? <Skeleton className="h-10 w-full" /> : null}
-      {!loading && skills.length === 0 && !editorOpen && !error ? (
+      {!loading && skills.length === 0 && !hasExternalSkills && !editorOpen && !error ? (
         <div className="px-2.5 py-1 text-body text-muted-foreground">
           <Trans>No skills yet</Trans>
         </div>
@@ -712,7 +762,11 @@ export function AgentSkills() {
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <AvailabilityLabel availability={entry.availability} />
-                  <SkillSourceBadge source={entry.source} />
+                  {entry.organization ? (
+                    <Trans>Organization</Trans>
+                  ) : (
+                    <SkillSourceBadge source={entry.source} />
+                  )}
                 </span>
               </span>
               <span className="mt-0.5 block truncate text-body-sm text-muted-foreground" dir="auto">
@@ -721,6 +775,19 @@ export function AgentSkills() {
             </Button>
           ))
         : null}
+      {creating && (canShare || forOrganization) ? (
+        <Field orientation="horizontal" className="mb-3">
+          <Checkbox
+            id={organizationScopeId}
+            checked={forOrganization}
+            onCheckedChange={setForOrganization}
+            disabled={busy}
+          />
+          <FieldLabel htmlFor={organizationScopeId}>
+            <Trans>Share with organization</Trans>
+          </FieldLabel>
+        </Field>
+      ) : null}
       {editorOpen ? (
         <div className="pb-2">
           {open ? (
@@ -728,8 +795,12 @@ export function AgentSkills() {
               <div className="min-w-0 truncate text-body font-normal text-foreground" dir="auto">
                 {open.name}
               </div>
-              <SkillSourceBadge source={open.source} />
-              {open.source === "user" ? (
+              {open.organization ? (
+                <Trans>Organization</Trans>
+              ) : (
+                <SkillSourceBadge source={open.source} />
+              )}
+              {open.source === "user" && !open.organization ? (
                 <div className="ms-auto">
                   <AvailabilityControl
                     kind="skill"
@@ -764,20 +835,40 @@ export function AgentSkills() {
             className={fieldClass}
             dir="auto"
           />
-          <div className="mt-2 flex items-center gap-2">
-            {!open?.readOnly ? (
-              <Button
-                variant="ghost"
-                type="button"
-                disabled={busy || !draft.trim() || (!creating && draft === open?.content)}
-                onClick={() => void save()}
-                className="bg-muted px-3 py-1.5 text-body-sm text-foreground disabled:opacity-50"
-              >
-                <Trans>Save</Trans>
-              </Button>
-            ) : null}
+          <FormActions
+            className="mt-3"
+            destructive={
+              open && (!open.readOnly || open.source === "builtin") ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void remove(open)}
+                  className={
+                    confirmingDelete ? "bg-destructive/10 text-destructive" : "text-destructive"
+                  }
+                >
+                  {confirmingDelete ? (
+                    open.source === "builtin" ? (
+                      <Trans>Confirm removal</Trans>
+                    ) : reachesOtherSpaces(open.availability, spaceCount) ? (
+                      <Trans>Remove from every space?</Trans>
+                    ) : (
+                      <Trans>Confirm delete</Trans>
+                    )
+                  ) : open.source === "builtin" ? (
+                    <Trans>Remove</Trans>
+                  ) : (
+                    <Trans>Delete</Trans>
+                  )}
+                </Button>
+              ) : null
+            }
+          >
             <Button
               variant="ghost"
+              size="sm"
               type="button"
               disabled={busy}
               onClick={() => {
@@ -786,41 +877,36 @@ export function AgentSkills() {
                 setCreating(false);
                 setConfirmingDelete(false);
               }}
-              className="px-3 py-1.5 text-body-sm text-muted-foreground"
+              className="text-muted-foreground"
             >
               {open?.readOnly ? <Trans>Close</Trans> : <Trans>Cancel</Trans>}
             </Button>
-            {open && !open.readOnly ? (
+            {!open?.readOnly ? (
               <Button
-                variant="ghost"
+                variant="secondary"
+                size="sm"
                 type="button"
-                disabled={busy}
-                onClick={() => void remove(open)}
-                className={`ms-auto px-3 py-1.5 text-body-sm ${
-                  confirmingDelete ? "bg-destructive/10 text-destructive" : "text-destructive"
-                }`}
+                disabled={busy || !draft.trim() || (!creating && draft === open?.content)}
+                onClick={() => void save()}
               >
-                {confirmingDelete ? (
-                  reachesOtherSpaces(open.availability, spaceCount) ? (
-                    <Trans>Remove from every space?</Trans>
-                  ) : (
-                    <Trans>Confirm delete</Trans>
-                  )
-                ) : (
-                  <Trans>Delete</Trans>
-                )}
+                <Trans>Save</Trans>
               </Button>
             ) : null}
-          </div>
+          </FormActions>
         </div>
-      ) : (
+      ) : hideCreateButton ? null : (
         <Button
           variant="ghost"
           type="button"
           disabled={busy}
           onClick={() => {
+            if (onCreateWithChat) {
+              onCreateWithChat();
+              return;
+            }
             selection.current += 1;
             setOpen(null);
+            setForOrganization(false);
             setCreating(true);
             setConfirmingDelete(false);
             setDraft(NEW_SKILL_TEMPLATE);

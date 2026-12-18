@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Anviq Agents, bir bota gönderilen mesaja fotoğraf ekleyebilmeniz için kamerayı kullanır.",
+    "NSPhotoLibraryUsageDescription": "Anviq Agents, bir bota gönderilen mesaja görsel ekleyebilmeniz için fotoğraf arşivinizi kullanır.",
+    "NSPhotoLibraryAddUsageDescription": "Anviq Agents, Çıktılar'dan indirdiğiniz fotoğrafları ve videoları fotoğraf arşivinize kaydeder.",
+    "NSLocalNetworkUsageDescription": "Anviq Agents, yerel ağınızdaki kendi barındırdığınız Anviq Agents sunucusuna bağlanır.",
+    "NSMicrophoneUsageDescription": "Anviq Agents, botlarınızla sesli görüşmeler için mikrofonu kullanır.",
+    "NSSpeechRecognitionUsageDescription": "Anviq Agents, sesli görüşmeler sırasında konuşmanızı mesajlara dönüştürür.",
+    "NSFaceIDUsageDescription": "Anviq Agents'nun Face ID kullanmasına izin verin."
+  }
+}

@@ -35,12 +35,12 @@ outside chat channel do not get it. A bot never writes to it: only people change
 
 ## How it works
 
-| Part | Where |
-| --- | --- |
-| Storage and rules | `packages/db/src/company-memory.ts` |
-| Routes | `organizations.memory.*` in `apps/api/src/routes/organizations.ts` |
-| Screen | `CompanyMemorySettings.tsx`, opened from `OrganizationSettingsPanel.tsx` |
-| Read at run time | `companyMemoryForSpace` in `packages/adapters/src/runs/assembly/run-assembly-history.ts` |
+| Part              | Where                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| Storage and rules | `packages/db/src/company-memory.ts`                                                      |
+| Routes            | `organizations.memory.*` in `apps/api/src/routes/organizations.ts`                       |
+| Screen            | `CompanyMemorySettings.tsx`, opened from `OrganizationSettingsPanel.tsx`                 |
+| Read at run time  | `companyMemoryForSpace` in `packages/adapters/src/runs/assembly/run-assembly-history.ts` |
 
 The note is a memory document at path `company.md`, owned by `org:<organization id>` in the general
 space, so it gets revisions and sealing from the memory system. The run reads it as the system

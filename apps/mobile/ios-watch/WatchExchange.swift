@@ -4,6 +4,8 @@ struct WatchChat: Codable, Identifiable, Hashable {
   let kind: Kind
   let id: String
   let name: String
+  /// The Space the chat lives in, where its requests go. Absent from a relay that lists one Space.
+  var spaceId: String?
 
   enum Kind: String, Codable {
     case bot, group
@@ -12,33 +14,72 @@ struct WatchChat: Codable, Identifiable, Hashable {
   }
 }
 
+/// A chat as the list shows it. Requests name the chat alone, so they stay small.
+struct WatchChatRow: Codable, Identifiable {
+  let chat: WatchChat
+  let preview: String
+  let updatedAt: String
+  var color: String?
+  var avatar: Data?
+  /// The name of the chat's Space, so the list can group chats by Space.
+  var space: String?
+
+  var id: String { chat.id }
+}
+
+struct WatchBot: Codable {
+  let id: String
+  let name: String
+  var color: String?
+  /// The name of the bot's Space, so the face editor can tell bots of the same name apart.
+  var space: String?
+}
+
 struct WatchRequest: Codable {
-  enum Action: String, Codable { case chats, thread, send, answer }
+  /// `wait` answers once the chat may have changed, so the watch hears replies while the
+  /// iPhone app is suspended and cannot publish a revision.
+  enum Action: String, Codable { case chats, thread, wait, send, answer, transcribe }
   let action: Action
   var scope: UUID?
   var chat: WatchChat?
+  var includeVoiceStatus: Bool?
   var text: String?
   var nonce: UUID?
   var messageId: String?
   var prompt: WatchPrompt?
+  /// A recording travels in parts that each fit one message; the nonce names the recording.
+  var audio: Data?
+  var part: Int?
+  var parts: Int?
 }
 
 struct WatchReply: Codable {
   var scope: UUID?
-  var chats: [WatchChat]?
+  var chats: [WatchChatRow]?
+  /// The open bots the watch face can offer; the chat list may leave older ones out.
+  var bots: [WatchBot]?
   var messages: [WatchMessage]?
   var botWorking: Bool?
+  /// Whether the server can turn a recording into text; nil when it could not say.
+  var transcribe: Bool?
+  var text: String?
+  /// For `wait`: the chat may have changed. Absent when the wait ran out first.
+  var changed: Bool?
   var error: WatchFailure?
 }
 
 enum WatchFailure: String, Codable, Error {
   case unlockPhone, signIn, consent, unavailable, reload, rejected, sendRejected
-  case sendUnconfirmed, answerUnconfirmed
+  case sendUnconfirmed, answerUnconfirmed, noVoice, voiceFailed, voiceAccount
+  /// Raised on the watch itself, never by the iPhone.
+  case microphone
 }
 
 struct WatchMessage: Codable, Identifiable {
   let id: String
   let fromUser: Bool
+  /// Who wrote it, when that is someone other than the user in a group.
+  var author: String?
   let text: String
   let prompt: WatchPrompt?
 }

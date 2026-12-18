@@ -1,4 +1,4 @@
-import { BotAvatarValueSchema, parseBotAvatarValue } from "@anviq/contracts";
+import { BotAvatarValueSchema, botAvatarPhoto, parseBotAvatarValue } from "@anviq/contracts";
 import { lightTokens } from "@anviq/ui-tokens";
 import type { AvatarEyes } from "./avatar-shape.js";
 import {
@@ -15,6 +15,7 @@ import {
   SHIPPED_BOT_AVATAR_VIEWBOX,
   shippedBotAvatarShapePath,
 } from "./bot-avatar-shapes.js";
+import { illustratedAvatar } from "./illustrated-avatar.js";
 import {
   LOGO_AVATAR_BODY_Y,
   LOGO_AVATAR_EYES,
@@ -30,15 +31,18 @@ export function notificationAvatarSource(bot: {
   color: string;
   avatarSet?: string | null;
 }): string {
+  const photo = botAvatarPhoto(bot.color);
+  if (photo) return photo;
+  const portrait = illustratedAvatar(bot.avatarSet ?? undefined, bot.color, bot.id);
+  if (portrait) return `data:image/svg+xml,${encodeURIComponent(portrait)}`;
   const parsed = BotAvatarValueSchema.safeParse(bot.color).success
     ? parseBotAvatarValue(bot.color)
     : null;
-  if (parsed?.kind === "image") return parsed.imageUrl;
   const color = resolvePersonaColorDef(
     bot.id,
     parsed && "color" in parsed ? parsed.color : bot.color,
   ).hex;
-  // The push is flattened onto white, so the eyes are inked for a light page.
+  // A push has no page behind cut-out eyes, so the eyes are inked as on a light page.
   let viewBox: string;
   let body: string;
   if (parsed?.kind === "shape") {

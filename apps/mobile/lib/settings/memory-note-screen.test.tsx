@@ -13,7 +13,7 @@ import { queryClient } from "../query/query";
 type AlertButton = { text: string; style?: string; onPress?: () => void };
 
 const mocks = vi.hoisted(() => ({
-  params: {} as { id?: string; botId?: string },
+  params: {} as { id?: string; botId?: string; scope?: string; readOnly?: string },
   options: {} as { title?: string; headerRight?: () => ReactNode },
   back: vi.fn(),
   rpc: vi.fn(),
@@ -29,8 +29,8 @@ vi.mock("../appearance/appearance", () => ({
 }));
 vi.mock("../native/native", () => ({
   native: {},
+  useMobileTokens: () => ({ primary: "#000", destructive: "#f00" }),
   useThemedStyles: (create: () => unknown) => create(),
-  useMobileTokens: () => ({}),
   useResolvedAppearance: () => "light",
 }));
 vi.mock("../api/roster-signals", () => ({ useSpaceChanges: () => undefined }));
@@ -70,6 +70,7 @@ vi.mock("expo-router", () => ({
 vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
+vi.mock("../../components/native/native-symbol", () => ({ NativeSymbol: () => null }));
 vi.mock("../../components/native/native-action-button", () => ({
   NativeActionButton: ({
     label,
@@ -110,7 +111,14 @@ vi.mock("react-native", () => {
       />
     ),
     Alert: { alert: mocks.alert },
+    Platform: {
+      OS: "ios",
+      select: <T,>(values: { ios?: T; default?: T }) => values.ios ?? values.default,
+    },
+    Pressable: View,
     StyleSheet: { create: (styles: unknown) => styles },
+    useWindowDimensions: () => ({ width: 390, height: 844, scale: 2, fontScale: 1 }),
+    View,
   };
 });
 

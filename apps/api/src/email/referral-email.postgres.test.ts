@@ -1,7 +1,8 @@
 import type { TransactionalEmailProvider } from "@anviq/adapter-kit";
+import { writeEmailCopyDir } from "@anviq/auth/test-email-copy";
 import type { PrismaClient } from "@anviq/db";
 import { asSystem, createDb } from "@anviq/db";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendReferralEmails } from "./referral-email.js";
 
 const dbTests =
@@ -18,10 +19,15 @@ dbTests("day-one email eligibility and durable claims", () => {
   const onError = vi.fn();
   let reconcile: () => Promise<void>;
 
+  const copyDir = writeEmailCopyDir({ referral: true });
+  beforeEach(() => {
+    vi.stubEnv("EMAIL_COPY_DIR", copyDir);
+    vi.spyOn(Date, "now").mockReturnValue(now);
+  });
+
   beforeAll(async () => {
     db = createDb(process.env.DATABASE_URL!);
     prisma = asSystem(db.prisma);
-    vi.spyOn(Date, "now").mockReturnValue(now);
     reconcile = sendReferralEmails({
       prisma,
       email: { send } as unknown as TransactionalEmailProvider,

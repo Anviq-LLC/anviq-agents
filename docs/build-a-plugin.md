@@ -109,6 +109,21 @@ Fix skipped parts before sharing the repository. A valid config does not prove t
 sign-in work. Installed content is pinned to a commit; if files change during preview,
 preview again.
 
+### 5. Submit to the marketplace
+
+1. Open [Submit a plugin](https://anviq.net/plugins/submit/), also linked from Integrations.
+2. Enter the public GitHub repository or folder URL and your email. Review the name and
+   description from the manifest and fill in anything missing.
+3. Add reviewer notes if access requires an invitation or there is a particular action to try.
+   To claim an existing integration page at the same time, paste its Anviq Agents URL and enter
+   a website to link and an email at that domain.
+
+Every submission is reviewed and the result is emailed to you. Approval checks the plugin
+preview and remote endpoint safety, requires at least one skill or MCP server, and refuses
+unsupported or invalid parts. Approval lists the exact commit reviewed; later pushes do not
+automatically update the listing. Test changes and resubmit through the same form.
+The [submission API reference](https://anviq.net/plugins/submit.md) covers submitting by API.
+
 ## Skills-only plugins
 
 For a plugin without tools, copy the [hello world example](../examples/plugins/hello-world/README.md).
@@ -122,8 +137,10 @@ become skills that instruct the bot to call `run_subagent`.
 
 ## Compatibility and updates
 
-Anviq Agents also reads Agent Plugins 1.0.0 and legacy `.cursor-plugin/plugin.json` or
-`.grok-plugin/plugin.json` manifests. Legacy formats use `mcp.json` or `.mcp.json` and also
+Anviq Agents also reads Agent Plugins 1.0.0 and legacy `.cursor-plugin/plugin.json`,
+`.grok-plugin/plugin.json`, `.claude-plugin/plugin.json` (Claude Code) or
+`.codex-plugin/plugin.json` (Codex) manifests, in that order when a plugin ships more than
+one. Legacy formats use `mcp.json` or `.mcp.json` and also
 accept `http` as an alias for `streamable-http`. Component locations are fixed; manifest
 fields cannot relocate them.
 

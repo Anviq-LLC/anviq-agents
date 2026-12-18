@@ -27,7 +27,7 @@ import {
   useThemedStyles,
 } from "../../lib/native/native";
 import { useScreenHeader } from "../../lib/navigation/screen-header";
-import { formRead, queryClient, rpcQuery, useSave } from "../../lib/query/query";
+import { formRead, queryClient, rpcQuery, taggedQueryKey, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 
 function errorCode(error: unknown): unknown {
@@ -60,7 +60,7 @@ export default function MemoryNoteScreen() {
   // Each note reads the list afresh: another note's read is not this one as it is now.
   const listRead = {
     ...botList,
-    queryKey: [...botList.queryKey, id] as unknown as typeof botList.queryKey,
+    queryKey: taggedQueryKey<MemoryDocument[]>([...botList.queryKey, id]),
   };
   const listQuery = useScreenQuery(listRead, { onForeground: false });
   // How much of the bot's memory no longer fits in what it reads; shared notes have no one bot.
@@ -344,7 +344,7 @@ export default function MemoryNoteScreen() {
             fill={false}
             label={t`History`}
             onPress={() =>
-              router.push({ pathname: "/memory-history", params: { id: note.id, botId } })
+              router.push({ pathname: "/memory/history", params: { id: note.id, botId } })
             }
             prominence="secondary"
           />

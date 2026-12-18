@@ -1,6 +1,6 @@
 import type { IncomingBotCall } from "@anviq/contracts";
+import { followStream } from "@anviq/core";
 import { useEffect, useState } from "react";
-import { followStream } from "../../lib/query/follow-stream";
 import { rpc } from "../../lib/query/rpc";
 
 const NO_CALLS: IncomingBotCall[] = [];

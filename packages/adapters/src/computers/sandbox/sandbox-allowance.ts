@@ -1,18 +1,32 @@
 import type { ComputerRef, SandboxProvider } from "@anviq/adapter-kit";
-import { SANDBOX_HOURLY_COST_MICROS } from "@anviq/contracts";
+import {
+  DEV_SANDBOX_SIZE_HOURLY_COST_MICROS,
+  DevSandboxSizeSchema,
+  SANDBOX_HOURLY_COST_MICROS,
+  SANDBOX_SIZE_HOURLY_COST_MICROS,
+} from "@anviq/contracts";
 import type { PrismaClient } from "@anviq/db";
 import { MICROS_PER_DOLLAR, sandboxAllowancePlan, sandboxRunHours } from "@anviq/db";
 import { sandboxKindCapabilities } from "./sandbox-kind-capabilities.js";
 
 type AllowanceDeps = { prisma: PrismaClient; sandbox: SandboxProvider };
 
-/** Host computers run on the user's own machine and cost nothing. */
+/** Host computers and ones on the owner's own provider account cost the deployment nothing. */
 export function sandboxHourlyCostMicros(
   sandbox: SandboxProvider,
-  computer: Pick<ComputerRef, "kind">,
+  computer: Pick<ComputerRef, "kind" | "ownConnection"> & { size?: string | null },
 ): number {
-  if (sandboxKindCapabilities(computer.kind).runsOnUserMachine) return 0;
-  return sandbox.billsWhileRunning?.(computer) ? SANDBOX_HOURLY_COST_MICROS : 0;
+  if (computer.ownConnection || sandboxKindCapabilities(computer.kind).runsOnUserMachine) return 0;
+  if (!sandbox.billsWhileRunning?.(computer)) return 0;
+  const size = DevSandboxSizeSchema.safeParse(computer.size).data;
+  return size ? DEV_SANDBOX_SIZE_HOURLY_COST_MICROS[size] : SANDBOX_HOURLY_COST_MICROS;
+}
+
+/** Standard-hour equivalents keep the allowance and its breakdown in the same units. */
+export function sandboxDisplayedHourMicros(sandbox: SandboxProvider): number {
+  return sandboxKindCapabilities(sandbox.describe().id).sizedUsage
+    ? SANDBOX_SIZE_HOURLY_COST_MICROS.standard
+    : SANDBOX_HOURLY_COST_MICROS;
 }
 
 /** This period's computer allowance and spend, in micro-dollars; null when it has no limit. */
@@ -25,7 +39,7 @@ export async function sandboxAllowance(
   if (plan === null) return null;
   const runs = await sandboxRunHours(deps.prisma, organizationId, plan.since, now);
   const usedMicros = runs.reduce(
-    (sum, run) => sum + run.hours * sandboxHourlyCostMicros(deps.sandbox, { kind: run.kind }),
+    (sum, run) => sum + run.hours * sandboxHourlyCostMicros(deps.sandbox, run),
     0,
   );
   return {
@@ -36,18 +50,20 @@ export async function sandboxAllowance(
 }
 
 /** Whole hours, or tenths under one hour, so time that is left never reads as zero. */
-export function sandboxHoursLeft(allowance: { limitMicros: number; usedMicros: number }): number {
-  const hours =
-    Math.max(0, allowance.limitMicros - allowance.usedMicros) / SANDBOX_HOURLY_COST_MICROS;
+export function sandboxHoursLeft(
+  allowance: { limitMicros: number; usedMicros: number },
+  hourMicros = SANDBOX_HOURLY_COST_MICROS,
+): number {
+  const hours = Math.max(0, allowance.limitMicros - allowance.usedMicros) / hourMicros;
   return hours >= 1 ? Math.floor(hours) : Math.floor(hours * 10) / 10;
 }
 
 /** Whether a computer of this kind bills and its organization spent this period's allowance. */
 export async function sandboxAllowanceUsedUp(
   deps: AllowanceDeps,
-  computer: { spaceId: string; kind: string },
+  computer: { spaceId: string; kind: string; ownConnection?: boolean },
 ): Promise<boolean> {
-  if (sandboxHourlyCostMicros(deps.sandbox, { kind: computer.kind }) === 0) return false;
+  if (sandboxHourlyCostMicros(deps.sandbox, computer) === 0) return false;
   const space = await deps.prisma.space.findUnique({
     where: { id: computer.spaceId },
     select: { organizationId: true },

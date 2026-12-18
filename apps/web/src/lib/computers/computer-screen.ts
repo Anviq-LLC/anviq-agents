@@ -1,5 +1,6 @@
 import { isLocalhostOrLoopbackIp } from "@anviq/contracts";
 import { COMPUTER_SCREEN_PATH } from "@anviq/contracts/content-security-policy";
+import { sliceWellFormed } from "@anviq/core";
 import { t } from "@lingui/core/macro";
 import { errorText } from "../query/user-error";
 
@@ -149,7 +150,7 @@ export function screenFrameMessage(data: unknown): ScreenFrameMessage | null {
   if (!data || typeof data !== "object") return null;
   const { anviqScreen, detail } = data as Record<string, unknown>;
   if (typeof anviqScreen !== "string" || !SCREEN_FRAME_STATES.has(anviqScreen)) return null;
-  const text = typeof detail === "string" ? detail.trim().slice(0, 200) : "";
+  const text = typeof detail === "string" ? sliceWellFormed(detail.trim(), 200) : "";
   return { anviqScreen: anviqScreen as ScreenFrameState, ...(text ? { detail: text } : {}) };
 }
 

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { TransactionalEmailProvider } from "@anviq/adapter-kit";
-import { emailLocale, welcomeEmail } from "@anviq/auth";
+import { emailCopyAvailable, emailLocale, welcomeEmail } from "@anviq/auth";
 import type { PrismaClient } from "@anviq/db";
 import { runAsSystem } from "@anviq/db";
 import { Hono } from "hono";
@@ -26,6 +26,19 @@ function validToken(secret: string, userId: string, token: string): boolean {
 
 // Accounts older than this never get a welcome, including those created before the email existed.
 const WELCOME_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** The sign-in hook that sends the welcome email, or nothing when this install cannot send it. */
+export function welcomeOnSignIn(deps: {
+  prisma: PrismaClient;
+  email?: TransactionalEmailProvider;
+  origin: string;
+  secret: string;
+  onError: (error: unknown) => void;
+}): ((userId: string, headers?: Headers) => Promise<void>) | undefined {
+  const { email } = deps;
+  if (!email || !emailCopyAvailable("welcome")) return undefined;
+  return (userId, headers) => sendWelcomeEmail({ ...deps, email }, userId, headers);
+}
 
 export async function sendWelcomeEmail(
   deps: {

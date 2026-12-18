@@ -2,7 +2,9 @@
 // login. Everything here runs as the migration (owner) role; the API and worker
 // then connect with DATABASE_URL and only get the runtime grants.
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { migrateBuiltInMemory, migrateJobQueue, unwrapEnvFromKeyManager } from "@anviq/adapters";
 import { loadRootEnv } from "@anviq/core/node/load-root-env";
 import {
@@ -16,15 +18,20 @@ import {
 loadRootEnv();
 await unwrapEnvFromKeyManager();
 const urls = databaseUrls(process.env);
+// In a checkout, this file (source or built) sits four folders below the root, next to packages/db.
+// Finding the folder directly also works on Windows, where pnpm has no `pwd` to run.
+const sourceDbPackageDir = fileURLToPath(new URL("../../../../packages/db/", import.meta.url));
 await deployMigrations({
   migrationUrl: urls.migrationUrl,
   previousMigrations: process.env.ANVIQ_DEPLOYED_MIGRATIONS?.split(","),
   // A packaged server has no pnpm, so it names the database package's folder itself.
   dbPackageDir: process.env.ANVIQ_DB_PACKAGE_DIR
     ? path.resolve(process.env.ANVIQ_DB_PACKAGE_DIR)
-    : execFileSync("pnpm", ["--filter", "@anviq/db", "exec", "pwd"], {
-        encoding: "utf8",
-      }).trim(),
+    : existsSync(path.join(sourceDbPackageDir, "prisma", "migrations"))
+      ? sourceDbPackageDir
+      : execFileSync("pnpm", ["--filter", "@anviq/db", "exec", "pwd"], {
+          encoding: "utf8",
+        }).trim(),
 });
 await migrateJobQueue(urls.migrationUrl);
 await migrateBuiltInMemory(urls.migrationUrl);

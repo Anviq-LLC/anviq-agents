@@ -159,8 +159,11 @@ describe("the updater compose service", () => {
 
   it("does not let the api container reach the Docker socket to update itself", () => {
     expect(compose.services.api?.volumes ?? []).not.toContain("/var/run/docker.sock");
-    expect(compose.services.api?.environment?.ANVIQ_UPDATER_URL).toBeUndefined();
-    expect(compose.services.api?.environment?.ANVIQ_UPDATER_TOKEN).toBeUndefined();
+    expect(compose.services.api?.environment?.ANVIQ_UPDATER_URL).toBeNull();
+    expect(compose.services.api?.environment?.ANVIQ_UPDATER_TOKEN).toBe(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: this is the literal Compose expression
+      "${ANVIQ_UPDATER_URL:+${ANVIQ_UPDATER_TOKEN:-}}",
+    );
   });
 
   it("passes logging configuration without using env_file", () => {

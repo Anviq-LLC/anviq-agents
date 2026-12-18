@@ -1,7 +1,8 @@
-import { destroyBot } from "@anviq/adapters";
+import { createAdapterContext } from "@anviq/adapter-kit";
+import { deleteRetiredMemberComputers, destroyBot } from "@anviq/adapters";
 import type { Actor } from "@anviq/contracts";
-import type { createRepos } from "@anviq/db";
-import { requireSpaceOwner } from "@anviq/db";
+import type { createRepos, Prisma } from "@anviq/db";
+import { requireSpaceOwner, retireMemberComputers } from "@anviq/db";
 import type { RouterDeps } from "../router.js";
 
 /** A bot this actor may remove: theirs or the owner's, in this space, archived included. */
@@ -50,4 +51,21 @@ export function createBotRemoval(deps: RouterDeps, repos: ReturnType<typeof crea
     );
   };
   return removeBot;
+}
+
+/**
+ * Back in one shared chat, each member's own computer for the bot goes, files and all. They are
+ * retired in the switch's transaction with a backup job each, and deleted after it commits.
+ */
+export function memberComputersOnModeSwitch(
+  deps: Pick<RouterDeps, "prisma" | "sandbox" | "home" | "jobs" | "dataDir">,
+  actor: Actor,
+  input: { botId: string; conversationMode?: string },
+) {
+  return async (tx: Prisma.TransactionClient) => {
+    if (input.conversationMode !== "shared") return undefined;
+    const computers = await retireMemberComputers(tx, deps.jobs, { memberBotId: input.botId });
+    const context = createAdapterContext(actor, input.botId, "conversation-mode");
+    return () => deleteRetiredMemberComputers(deps, computers, context);
+  };
 }

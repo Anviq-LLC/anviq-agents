@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "O Anviq Agents usa a câmera para que você possa anexar fotos a uma mensagem para um bot.",
+    "NSPhotoLibraryUsageDescription": "O Anviq Agents usa sua fototeca para que você possa anexar imagens a uma mensagem para um bot.",
+    "NSPhotoLibraryAddUsageDescription": "O Anviq Agents salva na sua fototeca as fotos e os vídeos que você baixa dos Artefatos.",
+    "NSLocalNetworkUsageDescription": "O Anviq Agents se conecta a um servidor Anviq Agents auto-hospedado na sua rede local.",
+    "NSMicrophoneUsageDescription": "O Anviq Agents usa o microfone para chamadas de voz com seus bots.",
+    "NSSpeechRecognitionUsageDescription": "O Anviq Agents transforma sua fala em mensagens durante as chamadas de voz.",
+    "NSFaceIDUsageDescription": "Permita que o Anviq Agents use o Face ID."
+  }
+}

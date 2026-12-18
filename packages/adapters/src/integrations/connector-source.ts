@@ -1,4 +1,5 @@
 import { ConnectionSetupError } from "@anviq/contracts";
+import { isTimeoutError } from "@anviq/core";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpError } from "@modelcontextprotocol/sdk/types.js";
@@ -70,7 +71,7 @@ export function isUnreachableHost(error: unknown, depth = 0): boolean {
   if (depth > MAX_CAUSE_DEPTH || !(error instanceof Error)) return false;
   if (
     error instanceof RemoteRequestSentError ||
-    (error instanceof DOMException && error.name === "TimeoutError")
+    (error instanceof DOMException && isTimeoutError(error))
   )
     return true;
   const { code } = error as { code?: unknown };

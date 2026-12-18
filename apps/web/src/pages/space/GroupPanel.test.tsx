@@ -10,11 +10,6 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@lingui/react/macro", () => {
-  const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
-    parts.reduce((text, part, index) => `${text}${index > 0 ? values[index - 1] : ""}${part}`, "");
-  return { useLingui: () => ({ t }), Trans: ({ children }: { children: ReactNode }) => children };
-});
 // No bots from other spaces: these tests cover the group's own bots.
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: [] }) }));
 vi.mock("../../lib/query/query", () => ({
@@ -114,6 +109,7 @@ function fakeBot(id: string, name: string): Bot {
     webhookConfigured: false,
     fleetManagement: false,
     replyMode: "chat",
+    conversationMode: "shared",
     spawnKey: null,
   };
 }
@@ -209,6 +205,17 @@ describe("GroupSettings", () => {
     };
     await render({ onSave, group: refreshed });
     expect(container.querySelector<HTMLInputElement>("input")!.value).toBe("My edit");
+    expect(button("Show all").getAttribute("aria-expanded")).toBe("false");
+    const selectedRunner = container.querySelector<HTMLElement>(
+      '[role="checkbox"][aria-label="Remove Runner from the group"]',
+    );
+    expect(selectedRunner?.getAttribute("aria-checked")).toBe("true");
+    await act(async () => selectedRunner!.click());
+    const uncheckedRunner = container.querySelector<HTMLElement>(
+      '[role="checkbox"][aria-label="Add Runner to the group"]',
+    );
+    expect(uncheckedRunner?.getAttribute("aria-checked")).toBe("false");
+    await act(async () => uncheckedRunner!.click());
     await click("Save");
     expect(onSave).toHaveBeenCalledWith({ name: "My edit", botIds: undefined });
   });

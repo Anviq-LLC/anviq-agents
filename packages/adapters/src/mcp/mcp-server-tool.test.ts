@@ -7,6 +7,7 @@ import {
   deriveMcpSlug,
   needsOAuthProbe,
   parseMcpServerToolArgs,
+  removeMcpServerFromTool,
 } from "./mcp-server-tool.js";
 
 describe("deriveMcpSlug", () => {
@@ -85,7 +86,11 @@ describe("addMcpServerFromTool", () => {
     const create = vi.fn();
     const result = await addMcpServerFromTool(
       {
-        prisma: { mcpServer: { create }, $transaction: create },
+        prisma: {
+          spacePolicy: { findUnique: async () => null },
+          mcpServer: { create },
+          $transaction: create,
+        },
       } as unknown as ExecutorDeps,
       { id: "run-1", spaceId: "space-1", userId: "user-1", threadId: "t-1", botId: "b-1" },
       "b-1",
@@ -117,73 +122,77 @@ describe("addMcpServerFromTool", () => {
   });
 });
 
-describe("connectMcpByName", () => {
-  const run = { id: "run-1", spaceId: "space-1", userId: "user-1", threadId: "t-1", botId: "b-1" };
-  const server = (name: string, domain: string) => ({
-    domain,
-    name,
-    surfaces: [
-      { kind: "mcp", slug: domain, url: `https://mcp.${domain}/mcp`, auth: { kind: "oauth" } },
-    ],
-  });
-  const prismaWith = (existing: { id: string } | null = null, assigned = 0) => ({
-    mcpServer: { findFirst: vi.fn(async () => existing) },
-    botMcpServer: { count: vi.fn(async () => assigned) },
-  });
-  const lookup = (app: string, deps: Partial<ExecutorDeps> = {}) =>
-    connectMcpByName(
-      { prisma: prismaWith(), ...deps } as unknown as ExecutorDeps,
-      run,
-      "b-1",
-      app,
-      "exec-1",
-      new AbortController().signal,
-    );
-  const answerWith = (results: unknown[]) =>
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ results })),
-    );
-  afterEach(() => vi.unstubAllGlobals());
+describe("removeMcpServerFromTool", () => {
+  const run = { spaceId: "space-1", userId: "user-1" };
+  function fixture(servers: Array<{ id: string; name: string; slug: string; transport: string }>) {
+    const tx = {
+      spacePolicy: { findUnique: async () => null },
+      $executeRaw: vi.fn(),
+      $queryRaw: vi.fn(async () => []),
+      mcpServer: { delete: vi.fn() },
+      secret: { deleteMany: vi.fn() },
+    };
+    const deps = {
+      prisma: {
+        spacePolicy: { findUnique: async () => null },
+        mcpServer: {
+          findMany: vi.fn(async () => servers.map((server) => ({ ...server, secretId: "sec-1" }))),
+        },
+        $transaction: vi.fn(async (work: (client: typeof tx) => unknown) => work(tx)),
+      },
+      events: { notify: vi.fn() },
+    } as unknown as ExecutorDeps;
+    return { deps, tx };
+  }
 
-  it("says nothing when the catalog has no sign-in server for the app", async () => {
-    answerWith([]);
-    expect(await lookup("Nothing")).toBeUndefined();
-  });
-
-  it("says nothing when the catalog cannot be reached", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new Error("offline");
-      }),
+  it("removes the owner's remote server and its credential", async () => {
+    const { deps, tx } = fixture([
+      { id: "srv-1", name: "Brex", slug: "brex", transport: "streamable_http" },
+    ]);
+    await expect(removeMcpServerFromTool(deps, run, { name: "brex" })).resolves.toEqual({
+      ok: true,
+      removed: "Brex",
+    });
+    expect(deps.prisma.mcpServer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ userId: "user-1" }) }),
     );
-    expect(await lookup("Notion")).toBeUndefined();
-  });
-
-  it("asks which one when several servers match and none is named exactly", async () => {
-    answerWith([server("Notion Docs", "docs.example"), server("Notion Tasks", "tasks.example")]);
-    expect(await lookup("Notion")).toEqual({
-      error: "Several MCP servers match: Notion Docs, Notion Tasks. Ask the user which one.",
+    expect(tx.mcpServer.delete).toHaveBeenCalledWith({ where: { id: "srv-1" } });
+    expect(tx.secret.deleteMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ id: "sec-1" }),
     });
   });
 
-  it("registers the one server named exactly, so the user approves it", async () => {
-    answerWith([server("Notion", "notion.example"), server("Notion Tasks", "tasks.example")]);
-    const result = await lookup("notion", {
-      secretHttp: { resolveHostname: async () => [{ address: "93.184.216.34", family: 4 }] },
-    } as Partial<ExecutorDeps>);
-    expect(result).toEqual({ error: "Secret storage is not available in this deployment." });
+  it("prefers the server with that exact name over one whose name shares its slug", async () => {
+    const { deps, tx } = fixture([
+      { id: "srv-1", name: "Brex!", slug: "brex", transport: "sse" },
+      { id: "srv-2", name: "Brex", slug: "brex", transport: "sse" },
+    ]);
+    await expect(removeMcpServerFromTool(deps, run, { name: "Brex" })).resolves.toEqual({
+      ok: true,
+      removed: "Brex",
+    });
+    expect(tx.mcpServer.delete).toHaveBeenCalledWith({ where: { id: "srv-2" } });
   });
 
-  it("finds a server this user already added instead of adding it again", async () => {
-    answerWith([server("Notion", "notion.example")]);
-    const added = (assigned: number) =>
-      lookup("Notion", {
-        prisma: prismaWith({ id: "srv-1" }, assigned),
-      } as unknown as Partial<ExecutorDeps>);
-    expect(await added(1)).toMatchObject({ status: "connected" });
-    expect(await added(0)).toMatchObject({ status: "pending" });
+  it("leaves a local (stdio) server to Settings", async () => {
+    const { deps, tx } = fixture([
+      { id: "srv-1", name: "Local", slug: "local", transport: "stdio" },
+    ]);
+    await expect(removeMcpServerFromTool(deps, run, { name: "Local" })).resolves.toEqual({
+      error: "Local (stdio) MCP servers are removed in Settings.",
+    });
+    expect(tx.mcpServer.delete).not.toHaveBeenCalled();
+  });
+
+  it("names the remote servers it could remove when none match", async () => {
+    const { deps, tx } = fixture([
+      { id: "srv-1", name: "Brex", slug: "brex", transport: "sse" },
+      { id: "srv-2", name: "Local", slug: "local", transport: "stdio" },
+    ]);
+    await expect(removeMcpServerFromTool(deps, run, { name: "Linear" })).resolves.toEqual({
+      error: 'No MCP server named "Linear". Remote servers here: Brex.',
+    });
+    expect(tx.mcpServer.delete).not.toHaveBeenCalled();
   });
 });
 

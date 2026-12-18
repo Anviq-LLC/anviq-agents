@@ -117,9 +117,65 @@ export function snoozedHeadingKey(spaceId: string) {
   return `${spaceId}:snoozed`;
 }
 
+/** Folds a whole Space, matching the `space:<id>` keys of the web sidebar. */
+export function spaceHeadingKey(spaceId: string) {
+  return `space:${spaceId}`;
+}
+
+/** Builds the top-level inbox rows: pinned tiles above the list, then each space's sections. */
+export function buildInboxListData({
+  inboxSpaces,
+  shownSpaces,
+  visible,
+  visibleGroups,
+  currentSpaceId,
+  collapsed,
+  snoozeNow,
+  sharing,
+}: {
+  inboxSpaces: InboxSpace[];
+  shownSpaces: readonly InboxSpace[];
+  visible: readonly (MobileBot | SpaceBot)[];
+  visibleGroups: readonly (MobileGroup | SpaceGroup)[];
+  currentSpaceId: string | undefined;
+  collapsed: ReadonlySet<string>;
+  snoozeNow: number;
+  sharing: boolean;
+}): InboxItem[] {
+  // Only bot threads support importing shares; use the same rows for every target.
+  if (sharing) {
+    return spaceInboxItems(
+      inboxSpaces
+        .filter((space) => space.bots.length > 0)
+        .map((space) => ({ ...space, groups: [] })),
+      collapsed,
+      undefined,
+      snoozeNow,
+    );
+  }
+  // Pins sit above the list as tiles, as on desktop.
+  const otherSpaces = shownSpaces.filter((space) => space.id !== currentSpaceId);
+  const pinned: PinnedChat[] = [
+    ...[...visible, ...otherSpaces.flatMap((space) => space.bots)]
+      .filter((bot) => bot.pinned && !chatSnoozed(bot, snoozeNow))
+      .map((bot) => ({ kind: "bot" as const, bot })),
+    ...[...visibleGroups, ...otherSpaces.flatMap((space) => space.groups)]
+      .filter((group) => group.pinned && !chatSnoozed(group, snoozeNow))
+      .map((group) => ({ kind: "group" as const, group })),
+  ];
+  // A snoozed pin waits under Snoozed rather than in the tiles.
+  const sidebarSpaces = inboxSpaces.map((space) => ({
+    ...space,
+    bots: space.bots.filter((bot) => !bot.pinned || chatSnoozed(bot, snoozeNow)),
+    groups: space.groups.filter((group) => !group.pinned || chatSnoozed(group, snoozeNow)),
+  }));
+  const items: InboxItem[] = spaceInboxItems(sidebarSpaces, collapsed, currentSpaceId, snoozeNow);
+  return pinned.length > 0 ? [{ type: "pinned", chats: pinned }, ...items] : items;
+}
+
 /**
- * `collapsed` holds section heading keys; for the snoozed heading, which starts folded, it holds
- * it open. Snoozed chats leave their sections for that heading, at the end of their space.
+ * `collapsed` holds Space and section heading keys; for the snoozed heading, which starts folded,
+ * it holds it open. Snoozed chats leave their sections for that heading, at the end of their space.
  */
 export function spaceInboxItems(
   spaces: InboxSpace[],
@@ -151,7 +207,23 @@ export function spaceInboxItems(
     const items: InboxSpaceItem[] = [];
     // A Space with guests keeps its heading, which marks them, even as the only one.
     if (spaces.length > 1 || !space.isDefault || allChats.length === 0 || space.hasGuests) {
-      items.push({ type: "heading", key: space.id, title: space.name, space });
+      // Only Spaces with rows beneath their heading (chats or saved sections) can fold; an empty
+      // Space or one whose chats are all pinned tiles above the list has nothing here to hide.
+      if (allChats.length > 0 || space.botSections.length > 0) {
+        const folded = collapsed.has(spaceHeadingKey(space.id));
+        items.push({
+          type: "heading",
+          key: space.id,
+          title: space.name,
+          space,
+          collapsed: folded,
+          count: allChats.length,
+        });
+        // A folded Space hides its chats and its section headings.
+        if (folded) return items;
+      } else {
+        items.push({ type: "heading", key: space.id, title: space.name, space });
+      }
     }
     for (const group of groupBotsForSidebar(chats, space.botSections, {
       includeEmptySections: true,

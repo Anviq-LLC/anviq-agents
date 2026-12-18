@@ -1,4 +1,4 @@
-import { transcriptTime } from "@anviq/i18n/meeting";
+import { meetingAttendeesLabel, transcriptTime } from "@anviq/i18n/meeting";
 import { Button } from "@anviq/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { QueryKey } from "@tanstack/react-query";
@@ -49,8 +49,14 @@ export function MeetingTranscript({
       </p>
     );
   }
+  const attendees = meetingAttendeesLabel(transcript.data);
   return (
     <div className="flex flex-col gap-4">
+      {attendees ? (
+        <p className="text-body-sm text-muted-foreground" dir="auto">
+          {attendees}
+        </p>
+      ) : null}
       <ol
         aria-label={t`Transcript turns`}
         className="flex max-h-[min(38vh,28rem)] flex-col gap-4 overflow-auto"

@@ -23,28 +23,8 @@ export const TR_MESSAGES: Record<string, string> = {
   "Your Anviq Agents confirmation code": "Anviq Agents onay kodunuz",
   "Enter this code in Anviq Agents to confirm it's you:":
     "Siz olduğunuzu onaylamak için bu kodu Anviq Agents’ya girin:",
-  "Welcome to Anviq Agents": "Anviq Agents’ya hoş geldiniz",
-  "Welcome to Anviq Agents. The people who get the most out of it do three things:":
-    "Anviq Agents'ya hoş geldiniz. Anviq Agents'dan en çok verimi alanlar üç şey yapıyor:",
-  "Get the apps": "Uygulamaları indirin",
-  "Anviq Agents runs on {platforms}, so your bots can reach you wherever you are.":
-    "Anviq Agents {platforms} üzerinde çalışır; böylece botlarınız size her yerde ulaşabilir.",
-  "Join the community": "Topluluğa katılın",
-  "See what others are building, get help fast, and tell us what to build next on {discord}.":
-    "Başkalarının neler yaptığını görün, hızlıca yardım alın ve sırada ne yapmamız gerektiğini {discord} üzerinden bize söyleyin.",
-  "Star us on GitHub": "GitHub'da bize yıldız verin",
-  "Anviq Agents is open source. {star} helps more people find it.":
-    "Anviq Agents açık kaynaklıdır. {star} daha fazla kişinin onu bulmasına yardımcı olur.",
-  "A star on GitHub": "GitHub'da bir yıldız",
-  "Questions? Just reply. I read every one.":
-    "Sorunuz mu var? Yanıtlamanız yeterli. Her birini okuyorum.",
   Unsubscribe: "Abonelikten çık",
-  "Invite a friend": "Bir arkadaşını davet et",
-  "Invite a friend to Anviq Agents: they get {weeks} weeks free, and you earn a free month when they start a qualifying subscription with a new card.":
-    "Bir arkadaşını Anviq Agents'ya davet et: {weeks} hafta ücretsiz kullanır, yeni bir kartla uygun bir aboneliğe başladığında da sen bir ay ücretsiz kazanırsın.",
   "Open Anviq Agents": "Anviq Agents’yu açın",
-  "and choose Invite friends for your link.":
-    "ve bağlantınızı almak için Arkadaşlarını davet et’i seçin.",
   "We received your Anviq Agents plugin": "Anviq Agents eklentinizi aldık",
   "Thanks for submitting a plugin to the Anviq Agents marketplace.":
     "Anviq Agents pazaryerine eklenti gönderdiğiniz için teşekkürler.",
@@ -87,17 +67,4 @@ export const TR_MESSAGES: Record<string, string> = {
     "{inviter} sizi Anviq Agents'da {space} alanına katılmaya davet etti.",
   "Join {space}": "{space} alanına katıl",
   "This invitation expires in 7 days.": "Bu davetin süresi 7 gün içinde dolar.",
-  "Connect a model to start using Anviq Agents":
-    "Anviq Agents’yu kullanmaya başlamak için bir model bağlayın",
-  "Your Anviq Agents plan has started, but your bots can't reply until a model is connected.":
-    "Anviq Agents planınız başladı, ancak bir model bağlanana kadar botlarınız yanıt veremez.",
-  "Sign in with your {subscriptions} subscription, or paste an API key.":
-    "{subscriptions} aboneliğinizle oturum açın veya bir API anahtarı yapıştırın.",
-  "Connect a model": "Model bağla",
-  "Bring your old assistant to Anviq Agents": "Eski asistanınızı Anviq Agents'ya taşıyın",
-  "Already set up an assistant in {assistants}? Anviq Agents can bring over its instructions, memory, skills and routines as a new bot, so you don't start again.":
-    "{assistants} üzerinde zaten bir asistan kurdunuz mu? Anviq Agents onun talimatlarını, belleğini, becerilerini ve rutinlerini yeni bir bot olarak getirebilir; böylece baştan başlamazsınız.",
-  "It works for any other assistant too: send it one prompt and paste its reply.":
-    "Başka herhangi bir asistanla da çalışır: ona tek bir istem gönderin ve yanıtını yapıştırın.",
-  "Import an agent": "Ajan içe aktar",
 };

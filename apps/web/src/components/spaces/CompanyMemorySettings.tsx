@@ -6,6 +6,7 @@ import { useQueryUserId, useSave } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 import type { Organization } from "../../lib/spaces/organizations";
 import { companyMemoryQuery, memoryProposalsQuery } from "../../lib/spaces/organizations";
+import { Notice } from "../Notice";
 import { SettingsPageHeader } from "../settings/SettingsPageHeader";
 import { SettingsGroup } from "../settings/SettingsRows";
 
@@ -120,11 +121,7 @@ export function CompanyMemorySettings({
           ))}
         </SettingsGroup>
       ) : null}
-      {error ? (
-        <p role="alert" className="text-body-sm text-destructive">
-          {errorText(error)}
-        </p>
-      ) : null}
+      {error ? <Notice tone="error">{errorText(error)}</Notice> : null}
     </div>
   );
 }

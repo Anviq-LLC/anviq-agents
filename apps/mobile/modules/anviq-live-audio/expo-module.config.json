@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "apple"],
+  "android": {
+    "modules": ["com.anviq.liveaudio.AnviqLiveAudioModule"]
+  },
+  "apple": {
+    "modules": ["AnviqLiveAudioModule"]
+  }
+}

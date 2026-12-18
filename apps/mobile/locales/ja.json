@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Anviq Agents はボットへのメッセージに写真を添付するためにカメラを使用します。",
+    "NSPhotoLibraryUsageDescription": "Anviq Agents はボットへのメッセージに画像を添付するために写真ライブラリを使用します。",
+    "NSPhotoLibraryAddUsageDescription": "Anviq Agents は成果物からダウンロードした写真やビデオを写真ライブラリに保存します。",
+    "NSLocalNetworkUsageDescription": "Anviq Agents はローカルネットワーク上のセルフホストの Anviq Agents サーバーに接続します。",
+    "NSMicrophoneUsageDescription": "Anviq Agents はボットとの音声通話にマイクを使用します。",
+    "NSSpeechRecognitionUsageDescription": "Anviq Agents は音声通話中にあなたの話した内容をメッセージに変換します。",
+    "NSFaceIDUsageDescription": "Anviq Agents に Face ID の使用を許可します。"
+  }
+}

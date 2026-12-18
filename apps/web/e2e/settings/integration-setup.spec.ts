@@ -102,13 +102,19 @@ test("ordinary accounts can add personal MCP connections without server setup", 
   await captureScreenshot(page, testInfo, "personal-mcp-without-server-admin");
 });
 
-test("any account can add its own Composio key in settings", async ({ page }, testInfo) => {
-  await signup(page, `composio-key-${Date.now()}@anviq.test`, "password12", "Composio Key");
+test("GitHub is discoverable without a managed app catalog", async ({ page }, testInfo) => {
+  await signup(page, `direct-mcp-${Date.now()}@anviq.test`, "password12", "Direct MCP");
   await completeOnboarding(page);
-  await page.getByTestId("user-menu-trigger").click();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByTestId("settings-nav-integrations").click();
-  await expect(page.getByLabel("Composio API key", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  await captureScreenshot(page, testInfo, "settings-composio-key");
+  await page.route("**/rpc/connections/catalog", (route) => route.fulfill({ json: { json: [] } }));
+  await page.getByRole("button", { name: "Connect apps", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Integrations" })
+    .getByRole("textbox", { name: "Search apps" })
+    .fill("GitHub");
+  const github = page.getByRole("button", { name: "Add GitHub", exact: true });
+  await expect(github).toBeVisible();
+  await captureScreenshot(page, testInfo, "integrations-github-search");
+  await github.click();
+  await expect(page.getByLabel("Personal access token", { exact: true })).toBeVisible();
+  await captureScreenshot(page, testInfo, "integrations-github-connect");
 });

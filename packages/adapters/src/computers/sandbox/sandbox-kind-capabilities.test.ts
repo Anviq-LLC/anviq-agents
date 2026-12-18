@@ -21,6 +21,9 @@ type Row = [
   serverOwnsStoredTeamHome: boolean,
   storedHomeIsBackup: boolean,
   readStoppedFiles?: true,
+  sizedUsage?: true,
+  maxFileBytes?: number,
+  browserVmMemory?: true,
 ];
 
 // What the per-kind id lists in shared code answered before providers declared these themselves,
@@ -32,17 +35,58 @@ const EXPECTED: Record<KnownSandboxKind, Row> = {
   novita: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
   daytona: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
   createos: [false, true, false, false, DEFAULT_SCREEN, "never", true, false],
-  boat: [true, true, false, false, LARGE_SCREEN, "never", true, false, true],
+  boat: [true, true, false, false, LARGE_SCREEN, "never", true, false, true, true, undefined, true],
   boxd: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
-  instabox: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
+  instabox: [true, true, false, false, DEFAULT_SCREEN, "never", true, false, undefined, true],
   railway: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
+  digitalocean: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
   kubernetes: [true, true, false, false, DEFAULT_SCREEN, "optional", true, false],
   incus: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
+  exe: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
   "local-vm": [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
   wuying: [false, false, true, false, DEFAULT_SCREEN, "never", false, true],
-  desktop: [false, false, true, true, DEFAULT_SCREEN, "never", false, true],
+  desktop: [
+    false,
+    false,
+    true,
+    true,
+    DEFAULT_SCREEN,
+    "never",
+    false,
+    true,
+    undefined,
+    undefined,
+    8 * 1024 * 1024,
+  ],
   fake: [true, true, false, false, DEFAULT_SCREEN, "never", false, false],
 };
+const OPTIONAL_BROWSERS: KnownSandboxKind[] = [
+  "boat",
+  "boxd",
+  "daytona",
+  "digitalocean",
+  "docker",
+  "e2b",
+  "exe",
+  "incus",
+  "instabox",
+  "kubernetes",
+  "local-vm",
+  "novita",
+  "railway",
+];
+const OFFERS_HOST_COMPUTER: string[] = ["docker", "local-vm"];
+const IN_GUEST_REMOTE_DISK: string[] = [
+  "boat",
+  "boxd",
+  "createos",
+  "daytona",
+  "e2b",
+  "instabox",
+  "novita",
+];
+const UNAVAILABLE: string[] = ["none"];
+const DEV_SANDBOXES: string[] = ["boat", "fake"];
 const UNDECLARED: Row = [false, true, false, false, DEFAULT_SCREEN, "never", false, false];
 
 function capabilities([
@@ -55,6 +99,9 @@ function capabilities([
   serverOwnsStoredTeamHome,
   storedHomeIsBackup,
   readStoppedFiles,
+  sizedUsage,
+  maxFileBytes,
+  browserVmMemory,
 ]: Row): SandboxKindCapabilities {
   return {
     terminal,
@@ -66,6 +113,9 @@ function capabilities([
     serverOwnsStoredTeamHome,
     storedHomeIsBackup,
     ...(readStoppedFiles ? { readStoppedFiles } : {}),
+    ...(sizedUsage ? { sizedUsage } : {}),
+    ...(maxFileBytes ? { maxFileBytes } : {}),
+    ...(browserVmMemory ? { browserVmMemory } : {}),
   };
 }
 
@@ -75,7 +125,16 @@ describe("sandbox kind capabilities", () => {
   });
 
   it.each(knownSandboxKinds)("%s declares the pinned values", (kind) => {
-    expect(sandboxKindCapabilities(kind)).toEqual(capabilities(EXPECTED[kind]));
+    expect(sandboxKindCapabilities(kind)).toEqual({
+      ...capabilities(EXPECTED[kind]),
+      ...(OPTIONAL_BROWSERS.includes(kind)
+        ? { browsers: [{ id: "camouwolf", name: "Camouwolf", experimental: true }] }
+        : {}),
+      ...(OFFERS_HOST_COMPUTER.includes(kind) ? { offersHostComputer: true } : {}),
+      ...(IN_GUEST_REMOTE_DISK.includes(kind) ? { remoteDiskMount: "in-guest" as const } : {}),
+      ...(UNAVAILABLE.includes(kind) ? { unavailable: true } : {}),
+      ...(DEV_SANDBOXES.includes(kind) ? { devSandboxes: true } : {}),
+    });
   });
 
   it.each(["unknown", "", null, undefined])("reads undeclared kind %j as before", (kind) => {
@@ -95,5 +154,12 @@ describe("sandbox kind capabilities", () => {
       "wuying",
     ]);
     expect(sandboxKindsWhere((entry) => entry.runsOnUserMachine)).toEqual(["desktop"]);
+    expect(sandboxKindsWhere((entry) => entry.offersHostComputer === true).sort()).toEqual(
+      OFFERS_HOST_COMPUTER,
+    );
+    expect(sandboxKindsWhere((entry) => entry.remoteDiskMount === "in-guest").sort()).toEqual(
+      IN_GUEST_REMOTE_DISK,
+    );
+    expect(sandboxKindsWhere((entry) => entry.unavailable === true)).toEqual(UNAVAILABLE);
   });
 });

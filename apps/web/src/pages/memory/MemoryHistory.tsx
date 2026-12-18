@@ -3,6 +3,7 @@ import { Button, Skeleton } from "@anviq/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Notice } from "../../components/Notice";
 import { useSpaceQueries } from "../../lib/query/query";
 import { MemoryDiff } from "./MemoryDiff";
 
@@ -36,9 +37,9 @@ export function MemoryHistory({
   if (history.isPending) return <Skeleton className="mt-2 h-10 w-full" />;
   if (!entries) {
     return (
-      <p role="alert" className="mt-2 text-body-sm text-destructive">
+      <Notice tone="error" className="mt-2">
         {t`Could not load`}
-      </p>
+      </Notice>
     );
   }
   return (

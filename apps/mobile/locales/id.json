@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Anviq Agents menggunakan kamera agar Anda dapat melampirkan foto ke pesan untuk bot.",
+    "NSPhotoLibraryUsageDescription": "Anviq Agents menggunakan perpustakaan foto Anda agar Anda dapat melampirkan gambar ke pesan untuk bot.",
+    "NSPhotoLibraryAddUsageDescription": "Anviq Agents menyimpan foto dan video yang Anda unduh dari Artefak ke perpustakaan foto Anda.",
+    "NSLocalNetworkUsageDescription": "Anviq Agents terhubung ke server Anviq Agents yang di-host sendiri di jaringan lokal Anda.",
+    "NSMicrophoneUsageDescription": "Anviq Agents menggunakan mikrofon untuk panggilan suara dengan bot Anda.",
+    "NSSpeechRecognitionUsageDescription": "Anviq Agents mengubah ucapan Anda menjadi pesan selama panggilan suara.",
+    "NSFaceIDUsageDescription": "Izinkan Anviq Agents mengakses data biometrik Face ID Anda."
+  }
+}

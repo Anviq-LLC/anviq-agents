@@ -181,7 +181,7 @@ export default function MemoryScreen() {
               <NativeActionButton
                 fill={false}
                 label={t`Graph`}
-                onPress={() => router.push({ pathname: "/memory-graph", params: { botId } })}
+                onPress={() => router.push({ pathname: "/memory/graph", params: { botId } })}
                 prominence="secondary"
               />
               <NativeActionButton

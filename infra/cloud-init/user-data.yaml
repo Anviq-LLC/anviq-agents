@@ -1,0 +1,17 @@
+#cloud-config
+# Anviq Agents on a fresh Ubuntu server: paste this file into your host's "user data" field.
+# Both settings are optional. With no domain, Anviq Agents answers only on this server's loopback,
+# so reach it through an SSH tunnel. Log in and read the message for the next steps.
+write_files:
+  - path: /run/anviq/settings.env
+    permissions: "0600"
+    content: |
+      # A hostname whose DNS points at this server, such as app.example.com. Serves Anviq Agents there with HTTPS.
+      ANVIQ_DOMAIN=
+      # A model for everyone on this server. You can also connect one in the app after signing up.
+      OPENROUTER_API_KEY=
+
+runcmd:
+  - mkdir -p /opt/anviq
+  - curl -fsSL --retry 5 --retry-all-errors -o /opt/anviq/setup-server.sh https://raw.githubusercontent.com/leovoss/anviq-agents/main/infra/cloud-init/setup-server.sh
+  - bash /opt/anviq/setup-server.sh

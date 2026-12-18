@@ -2,6 +2,7 @@ import { createLogger, createTestSink, installLogger } from "@anviq/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   auditEventDto,
+  auditEventRetentionDays,
   auditLogAccess,
   auditLogScope,
   installAuditEventStore,
@@ -200,6 +201,32 @@ describe("security events in the audit log", () => {
         actorType: "user",
         actorId: "user-1",
         targetType: "model",
+      }),
+    ]);
+  });
+
+  it("attributes an operator account security event to the operator targeting the user", async () => {
+    await recordSecurityEvent({
+      type: "auth.password.changed",
+      userId: "user-1",
+      metadata: { by: "operator", via: "admin-cli" },
+    });
+    expect(store.rows).toEqual([
+      expect.objectContaining({
+        organizationId: "org-1",
+        action: "auth.password.changed",
+        actorType: "system",
+        actorLabel: "operator",
+        targetType: "user",
+        targetId: "user-1",
+      }),
+      expect.objectContaining({
+        organizationId: "org-2",
+        action: "auth.password.changed",
+        actorType: "system",
+        actorLabel: "operator",
+        targetType: "user",
+        targetId: "user-1",
       }),
     ]);
   });
@@ -455,6 +482,19 @@ describe("listAuditEvents", () => {
       .where;
     expect(where).toMatchObject({ organizationId: "org-1", action: "space.created" });
   });
+
+  it("answers an empty page for a filter or cursor with a NUL byte, without reading", async () => {
+    const db = { auditEvent: { findFirst: vi.fn(), findMany: vi.fn() } };
+
+    for (const input of [{ action: "a\u0000b" }, { cursor: "a\u0000b" }]) {
+      expect(await listAuditEvents(db as never, "org-1", { ...input, limit: 10 })).toEqual({
+        events: [],
+        nextCursor: null,
+      });
+    }
+    expect(db.auditEvent.findFirst).not.toHaveBeenCalled();
+    expect(db.auditEvent.findMany).not.toHaveBeenCalled();
+  });
 });
 
 describe("stored audit metadata", () => {
@@ -477,5 +517,23 @@ describe("stored audit metadata", () => {
   it("reads a value that is not an object as no metadata", () => {
     expect(auditEventDto(row("audit-list", ["x"])).metadata).toEqual({});
     expect(auditEventDto(row("audit-none", null)).metadata).toEqual({});
+  });
+});
+
+describe("auditEventRetentionDays", () => {
+  it("defaults to a year when unset or blank", () => {
+    expect(auditEventRetentionDays({})).toBe(365);
+    expect(auditEventRetentionDays({ AUDIT_EVENT_RETENTION_DAYS: " " })).toBe(365);
+  });
+
+  it("reads a whole number of days", () => {
+    expect(auditEventRetentionDays({ AUDIT_EVENT_RETENTION_DAYS: " 730 " })).toBe(730);
+    expect(auditEventRetentionDays({ AUDIT_EVENT_RETENTION_DAYS: "36500" })).toBe(36_500);
+  });
+
+  it("refuses a value that is not a day count instead of falling back or never pruning", () => {
+    expect(() => auditEventRetentionDays({ AUDIT_EVENT_RETENTION_DAYS: "730 days" })).toThrow(
+      /AUDIT_EVENT_RETENTION_DAYS must be a whole number of days from 1 to 36500/,
+    );
   });
 });

@@ -1,7 +1,7 @@
 import type { AdapterContext, ConnectorTool } from "@anviq/adapter-kit";
 import { CloudAgentRequestRejected } from "@anviq/adapter-kit";
-import type { McpServer, PrismaClient } from "@anviq/db";
-import { availableInSpace } from "@anviq/db";
+import type { McpServer, Prisma, PrismaClient } from "@anviq/db";
+import { usableMcpServerIn } from "@anviq/db";
 import { getLogger } from "@anviq/logging";
 import type {
   CloudAgentActor,
@@ -9,11 +9,11 @@ import type {
   UserCloudAgents,
 } from "../../../cloud-agents/cloud-agent-factory.js";
 import { USER_CLOUD_AGENT_KEY_PREFIX } from "../../../cloud-agents/cloud-agent-factory.js";
-import type { McpOAuthBroker } from "../../../mcp/mcp-oauth.js";
-import { TOKEN_REFRESH_SKEW_MS } from "../../../mcp/mcp-oauth.js";
 import { mcpToolAllowed } from "../../../mcp/mcp-tool-permissions.js";
+import type { McpOAuthBroker } from "../../../mcp/oauth/mcp-oauth.js";
+import { TOKEN_REFRESH_SKEW_MS } from "../../../mcp/oauth/mcp-oauth.js";
 import { listRemoteMcpTools } from "../../../mcp/remote-mcp.js";
-import { credentialDigest } from "../../../secrets/credential-digest.js";
+import { mcpCacheKey } from "../../../mcp/sessions/mcp-session-fingerprint.js";
 import type { T3CodeCloudAgentOptions } from "./t3code-cloud-agent.js";
 import { T3CodeCloudAgentProvider } from "./t3code-cloud-agent.js";
 
@@ -50,19 +50,21 @@ export class T3CodeConnections implements UserCloudAgents {
   ) {
     const servers = await this.prisma.mcpServer.findMany({
       where: {
-        ...usable(actor),
         secretId: { not: null },
-        // The same per-agent access the server's own tools follow.
-        ...(botIds && {
-          AND: [
-            {
-              OR: [
-                { allBots: true },
-                { assignments: { some: { botId: { in: botIds }, spaceId: actor.spaceId } } },
-              ],
-            },
-          ],
-        }),
+        AND: [
+          await this.usable(actor),
+          // The same per-agent access the server's own tools follow.
+          ...(botIds
+            ? [
+                {
+                  OR: [
+                    { allBots: true },
+                    { assignments: { some: { botId: { in: botIds }, spaceId: actor.spaceId } } },
+                  ],
+                },
+              ]
+            : []),
+        ],
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
@@ -92,7 +94,7 @@ export class T3CodeConnections implements UserCloudAgents {
   ): Promise<CloudAgentConnection | null> {
     if (!key.startsWith(USER_CLOUD_AGENT_KEY_PREFIX)) return null;
     const server = await this.prisma.mcpServer.findFirst({
-      where: { id: key.slice(USER_CLOUD_AGENT_KEY_PREFIX.length), ...usable(actor) },
+      where: { id: key.slice(USER_CLOUD_AGENT_KEY_PREFIX.length), ...(await this.usable(actor)) },
     });
     if (
       actor.botIds &&
@@ -190,7 +192,7 @@ export class T3CodeConnections implements UserCloudAgents {
   private async authorized(serverId: string, actor: CloudAgentActor, botIds: string[]) {
     if (!botIds.length) return false;
     const server = await this.prisma.mcpServer.findFirst({
-      where: { id: serverId, ...usable(actor) },
+      where: { id: serverId, ...(await this.usable(actor)) },
       include: {
         assignments: {
           where: { botId: { in: botIds }, userId: actor.userId, spaceId: actor.spaceId },
@@ -208,8 +210,13 @@ export class T3CodeConnections implements UserCloudAgents {
     );
   }
 
-  private fingerprint(server: McpServer, token: string): Promise<boolean> {
-    const key = credentialDigest(
+  /** A server the Space doesn't allow is as gone as a removed one: its agents take no more work. */
+  private async usable(actor: CloudAgentActor): Promise<Prisma.McpServerWhereInput> {
+    return { endpoint: { not: null }, AND: [await usableMcpServerIn(this.prisma, actor)] };
+  }
+
+  private async fingerprint(server: McpServer, token: string): Promise<boolean> {
+    const key = await mcpCacheKey(
       JSON.stringify([server.id, server.revision, server.endpoint, token]),
     );
     const cached = this.fingerprints.get(key);
@@ -245,10 +252,6 @@ function sameUrl(a: string | undefined, b: string | null) {
     }
   };
   return a !== undefined && b !== null && normal(a) === normal(b);
-}
-
-function usable(actor: CloudAgentActor) {
-  return { enabled: true, endpoint: { not: null }, ...availableInSpace(actor) };
 }
 
 // Representative calls cover both launch paths and the model-selection retry. This is

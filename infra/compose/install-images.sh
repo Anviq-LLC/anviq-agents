@@ -2,27 +2,27 @@
 
 set -Eeuo pipefail
 
-# A pinned release gets its own Compose files. Like Compose, prefer the shell's tag over .env.
+# The Compose files come from the release the images run: a pinned release, or for `latest` (the
+# default) the newest stable release. Like Compose, prefer the shell's tag over .env.
 image_tag="${ANVIQ_IMAGE_TAG-}"
 if [[ -z "${ANVIQ_IMAGE_TAG+x}" && -f .env ]]; then
   image_tag=$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?ANVIQ_IMAGE_TAG[[:space:]]*=[[:space:]]*[\"']?([^\"'#[:space:]]*).*/\2/p" .env | tail -n 1)
 fi
-download_ref=main
-if [[ "$image_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  download_ref="$image_tag"
-fi
-DOWNLOAD_BASE="${ANVIQ_DOWNLOAD_BASE:-https://raw.githubusercontent.com/leovoss/anviq-agents/${download_ref}/infra/compose}"
-while [[ "$DOWNLOAD_BASE" == */ ]]; do
-  DOWNLOAD_BASE="${DOWNLOAD_BASE%/}"
+readonly REPO_URL="https://github.com/leovoss/anviq-agents"
+# Set on first download, since `latest` needs a network lookup that --local and --offline skip.
+download_base="${ANVIQ_DOWNLOAD_BASE:-}"
+while [[ "$download_base" == */ ]]; do
+  download_base="${download_base%/}"
 done
-case "$DOWNLOAD_BASE" in
+case "$download_base" in
   https://*) ;;
   *)
-    echo "Anviq Agents setup failed: ANVIQ_DOWNLOAD_BASE must use https." >&2
-    exit 1
+    if [[ -n "${ANVIQ_DOWNLOAD_BASE:-}" ]]; then
+      echo "Anviq Agents setup failed: ANVIQ_DOWNLOAD_BASE must use https." >&2
+      exit 1
+    fi
     ;;
 esac
-readonly DOWNLOAD_BASE
 
 readonly COMPOSE_FILE="docker-compose.images.yml"
 # Optional operator overlay, layered after the base file the way Compose itself does by default.
@@ -30,6 +30,14 @@ readonly OVERRIDE_FILE="docker-compose.override.yml"
 readonly ENV_EXAMPLE=".env.images.example"
 readonly ENV_FILE=".env"
 readonly EGRESS_SCRIPT="restrict-computer-egress.sh"
+
+if [[ ${1:-} == --setup-link && $# == 1 ]]; then
+  setup_files=(-f "$COMPOSE_FILE")
+  if [[ -f "$OVERRIDE_FILE" ]]; then
+    setup_files+=(-f "$OVERRIDE_FILE")
+  fi
+  exec docker compose --env-file "$ENV_FILE" "${setup_files[@]}" exec -T api node dist/cli/first-account-link.js
+fi
 
 prepare_only=false
 skip_existing=false
@@ -60,7 +68,7 @@ for arg in "$@"; do
       offline=true
       ;;
     *)
-      echo "Usage: bash install-images.sh [--prepare-only] [--local] [--pull-never] [--offline]" >&2
+      echo "Usage: bash install-images.sh [--prepare-only] [--local] [--pull-never] [--offline] or bash install-images.sh --setup-link" >&2
       exit 2
       ;;
   esac
@@ -87,11 +95,6 @@ if [[ "$offline" == true ]]; then
 else
   command -v curl >/dev/null 2>&1 || fail "'curl' is required."
 fi
-
-for command_name in docker openssl; do
-  command -v "$command_name" >/dev/null 2>&1 || fail "'$command_name' is required."
-done
-docker compose version >/dev/null 2>&1 || fail "the Docker Compose plugin is required."
 
 # Optional proxy knobs from an existing .env (operators often set them there for
 # containers). Do not override values already present in the shell. Treat each
@@ -190,6 +193,17 @@ prepare_proxy_env() {
 }
 prepare_proxy_env
 
+if ! command -v docker >/dev/null 2>&1 && [[ "$offline" != true && "$(uname -s)" == Linux ]]; then
+  [[ "$(id -u)" == 0 ]] || fail "'docker' is required. Run this installer as root to install it automatically, or install Docker Engine first."
+  echo "Installing Docker Engine with Docker's official script (https://get.docker.com)..."
+  curl -fsSL https://get.docker.com | sh || fail "could not install Docker Engine; install it and rerun."
+fi
+
+for command_name in docker openssl; do
+  command -v "$command_name" >/dev/null 2>&1 || fail "'$command_name' is required."
+done
+docker compose version >/dev/null 2>&1 || fail "the Docker Compose plugin is required."
+
 curl_download() {
   local url="$1"
   local out="$2"
@@ -215,9 +229,37 @@ curl_download() {
   return 1
 }
 
+# `latest` images are published from each stable vX.Y.Z tag, so pick the highest one, as the
+# updater does. The ref listing is what `git ls-remote` reads, and needs no git or API token.
+latest_release() {
+  local refs tag=""
+  refs=$(mktemp "${TMPDIR:-/tmp}/anviq-refs.XXXXXX")
+  if curl_download "${REPO_URL}.git/info/refs?service=git-upload-pack" "$refs"; then
+    # Each advertised ref is "<length><sha> <name>", so a full tag name follows the space.
+    tag=$(grep -aoE ' refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' "$refs" | sed 's|^ refs/tags/||' |
+      sort -t. -k1.2,1n -k2,2n -k3,3n | tail -n 1) || true
+  fi
+  rm -f -- "$refs"
+  [[ -n "$tag" ]] || return 1
+  printf '%s\n' "$tag"
+}
+
+resolve_download_base() {
+  local ref=main
+  [[ -z "$download_base" ]] || return 0
+  if [[ "$image_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    ref="$image_tag"
+  elif [[ -z "$image_tag" || "$image_tag" == latest ]]; then
+    ref=$(latest_release) ||
+      fail "could not find the latest release at ${REPO_URL}. Set HTTP_PROXY/HTTPS_PROXY in the shell or .env, set ANVIQ_IMAGE_TAG to a release such as v0.8.0, or pre-place the files and use --local / --offline."
+    echo "Using the Compose files from release ${ref}."
+  fi
+  download_base="https://raw.githubusercontent.com/leovoss/anviq-agents/${ref}/infra/compose"
+}
+
 download() {
   local filename="$1"
-  local url="${DOWNLOAD_BASE}/${filename}"
+  local url
 
   if [[ "$skip_existing" == true && -e "$filename" ]]; then
     echo "Using local ${filename}"
@@ -227,6 +269,8 @@ download() {
     fail "--offline cannot download missing ${filename}; copy it into the working directory first."
   fi
 
+  resolve_download_base
+  url="${download_base}/${filename}"
   temporary_file=$(mktemp "./${filename}.tmp.XXXXXX")
   if ! curl_download "$url" "$temporary_file"; then
     fail "could not download ${filename} from ${url}. Set HTTP_PROXY/HTTPS_PROXY in the shell or .env (NO_PROXY for localhost), or pre-place the file and use --local / --offline."
@@ -235,8 +279,28 @@ download() {
   temporary_file=""
 }
 
+updater_default_supported() {
+  local os security
+  [[ "$(uname -s)" == Linux ]] || return 1
+  [[ "$offline" != true && "$pull_never" != true ]] || return 1
+  [[ -z "${DOCKER_HOST:-}" ]] || return 1
+  [[ "$PWD" != *:* && "$PWD" != *[[:space:]]* ]] || return 1
+  if [[ "$prepare_only" != true ]]; then
+    [[ -S /var/run/docker.sock ]] || return 1
+    os=$(docker info --format '{{.OperatingSystem}}' 2>/dev/null) || return 1
+    [[ "$os" != *"Docker Desktop"* ]] || return 1
+    security=$(docker info --format '{{json .SecurityOptions}}' 2>/dev/null) || security=""
+    [[ "$security" != *rootless* ]] || return 1
+  fi
+  return 0
+}
+
 create_env() {
   local generated_encryption_key=false
+  local enable_updater=false
+  if updater_default_supported; then
+    enable_updater=true
+  fi
   umask 077
   temporary_file=$(mktemp "./${ENV_FILE}.tmp.XXXXXX")
 
@@ -260,6 +324,23 @@ create_env() {
         ;;
       "SANDBOX_SUPERVISOR_TOKEN="|"ANVIQ_UPDATER_TOKEN=")
         printf '%s=%s\n' "${line%%=*}" "$(openssl rand -hex 32)"
+        ;;
+      "# COMPOSE_PROFILES=updater")
+        if [[ "$enable_updater" == true ]]; then
+          printf 'COMPOSE_PROFILES=updater\n'
+        else
+          printf '%s\n' "$line"
+        fi
+        ;;
+      "# ANVIQ_DEPLOY_DIR=/srv/anviq")
+        if [[ "$enable_updater" == true ]]; then
+          printf 'ANVIQ_DEPLOY_DIR=%s\n' "$PWD"
+          if [[ -n "$override_present" ]]; then
+            printf 'ANVIQ_COMPOSE_FILE=%s:%s\n' "$COMPOSE_FILE" "$OVERRIDE_FILE"
+          fi
+        else
+          printf '%s\n' "$line"
+        fi
         ;;
       *)
         printf '%s\n' "$line"
@@ -384,18 +465,13 @@ configure_computer_egress() {
 }
 
 remove_replaced_images() {
-  local ref repo id tag repos=" "
+  local ref origin origins=" "
   while IFS= read -r ref; do
-    repo="${ref%@*}"
-    [[ "${repo##*/}" != *:* ]] || repo="${repo%:*}"
-    repo="${repo#docker.io/}"
-    repos+="${repo#library/} "
+    origin=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$ref" 2>/dev/null) || continue
+    [[ -n "$origin" && "$origins" != *" ${origin} "* ]] || continue
+    origins+="${origin} "
+    docker image prune --force --filter "label=org.opencontainers.image.source=${origin}" >/dev/null 2>&1 || true
   done < <(docker compose --env-file "$ENV_FILE" "${compose_files[@]}" config --images 2>/dev/null)
-  [[ "$repos" != " " ]] || return 0
-  while read -r id repo tag; do
-    [[ "$tag" == "<none>" && "$repos" == *" ${repo} "* ]] || continue
-    docker image rm "$id" >/dev/null 2>&1 || true
-  done < <(docker image ls --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}}' 2>/dev/null)
 }
 
 for filename in "${required_files[@]}"; do

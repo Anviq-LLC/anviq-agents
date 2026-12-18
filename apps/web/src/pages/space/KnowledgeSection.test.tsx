@@ -12,6 +12,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), get: vi.fn() }));
 const botsApi = vi.hoisted(() => ({ list: vi.fn(async () => []) }));
+const organization = vi.hoisted(() => ({ id: "org-1", role: "member" }));
 const memoryApi = vi.hoisted(() => ({
   list: vi.fn(async () => []),
   remove: vi.fn(),
@@ -45,10 +46,6 @@ vi.mock("../../lib/query/rpc", () => {
   };
 });
 vi.mock("../../lib/pages/artifact-open", () => ({ downloadArtifactBytes: vi.fn() }));
-vi.mock("@lingui/react/macro", () => {
-  const t = (parts: TemplateStringsArray, ...values: unknown[]) => String.raw(parts, ...values);
-  return { useLingui: () => ({ t }), Trans: ({ children }: { children: ReactNode }) => children };
-});
 vi.mock("@anviq/chat-ui/web", () => ({
   // Draws each page link as a button, as the real renderer does with its open callback.
   ChatMarkdown: ({
@@ -82,6 +79,26 @@ vi.mock("@anviq/ui-web", () => {
       variant: _variant,
       ...props
     }: ComponentProps<"h3"> & { variant?: string }) => <h3 {...props} />,
+    Field: Container,
+    FieldLabel: ({ htmlFor, children }: ComponentProps<"label">) => (
+      <label htmlFor={htmlFor}>{children}</label>
+    ),
+    FormActions: ({ destructive, children }: { destructive?: ReactNode; children?: ReactNode }) => (
+      <div>
+        {destructive}
+        {children}
+      </div>
+    ),
+    Checkbox: ({
+      onCheckedChange,
+      ...props
+    }: ComponentProps<"input"> & { onCheckedChange: (checked: boolean) => void }) => (
+      <input
+        {...props}
+        type="checkbox"
+        onChange={(event) => onCheckedChange(event.target.checked)}
+      />
+    ),
     Textarea: (props: ComponentProps<"textarea">) => <textarea {...props} />,
     ListSearchInput: ({
       query,
@@ -134,6 +151,14 @@ vi.mock("@anviq/ui-web", () => {
 
 import { downloadArtifactBytes } from "../../lib/pages/artifact-open";
 import { spaceQueries } from "../../lib/query/query";
+
+vi.mock("../../lib/spaces/organizations", () => ({
+  useOrganizations: () => ({
+    organizations: [organization],
+    activeOrganizationId: organization.id,
+  }),
+}));
+
 import { AgentSkills, KnowledgeSection, SpaceMemorySection } from "./KnowledgeSection";
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -200,13 +225,45 @@ it("disables skill rows while a completed save is refreshing the catalog", async
   }
 });
 
+it("submits the chosen shared scope after losing management permission", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  organization.role = "admin";
+  api.list.mockResolvedValue([]);
+  api.create.mockRejectedValue(new ORPCError("FORBIDDEN"));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const button = (name: string) =>
+    [...container.querySelectorAll("button")].find((entry) => entry.textContent === name)!;
+  try {
+    await show(root, <AgentSkills />);
+    await act(async () => button("New skill").click());
+    await act(async () =>
+      container.querySelector<HTMLInputElement>("input[type=checkbox]")!.click(),
+    );
+    organization.role = "member";
+    await show(root, <AgentSkills />);
+    await act(async () => button("Save").click());
+    expect(api.create).toHaveBeenLastCalledWith({
+      content: expect.stringContaining("name: my-skill"),
+      organization: true,
+    });
+    expect(container.textContent).toContain("Could not save skill");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  }
+});
+
 it("badges built-in skills and leaves plugin skills to their plugin", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const catalog: AgentSkillCatalogEntry[] = [
     {
-      id: "builtin:interrogate",
-      name: "Interrogate",
-      description: "Review a change",
+      id: "builtin:Grill Me",
+      name: "Grill Me",
+      description: "Interview me relentlessly about a plan or design until we align.",
       source: "builtin",
       readOnly: true,
     },
@@ -245,16 +302,17 @@ it("badges built-in skills and leaves plugin skills to their plugin", async () =
   };
   try {
     await show(root, <AgentSkills />);
-    expect(button("Interrogate").textContent).toContain("Built-in");
+    expect(button("Grill Me").textContent).toContain("Built-in");
     // Plugin skills are listed by their plugin in the Skills dialog, not one by one here.
     expect(container.textContent).not.toContain("Triage mail");
     expect(button("greeting").textContent).not.toContain("Built-in");
     expect(button("greeting").textContent).not.toContain("Plugin");
-    await act(async () => button("Interrogate").click());
+    await act(async () => button("Grill Me").click());
     expect(container.querySelector("textarea")?.readOnly).toBe(true);
     expect(container.textContent).toContain("Built-in");
     expect(button("Close")).toBeTruthy();
-    expect(container.textContent).not.toContain("Delete");
+    expect(button("Remove")).toBeTruthy();
+    expect(container.textContent).not.toContain("Save");
   } finally {
     await act(async () => root.unmount());
     container.remove();
@@ -391,7 +449,7 @@ it("hides empty bot memory and limits long lists to five documents", async () =>
         .find((node) => node.textContent === "Show more")!
         .click(),
     );
-    expect(host.textContent).toContain("notes/6.md");
+    expect(host.textContent).toContain("notes/6");
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

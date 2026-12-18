@@ -3,10 +3,10 @@ import { ATTACHMENT_MAX_COUNT } from "@anviq/contracts";
 import {
   BOT_MESSAGE_MAX_LENGTH,
   BOT_MESSAGE_TOO_LONG,
-  isBackgroundRunTrigger,
   redactSecrets,
   resolveBotAddress,
 } from "@anviq/core";
+import { isPrivateBot } from "@anviq/db";
 import {
   connectAgent,
   messageConnectedAgent,
@@ -19,30 +19,34 @@ import {
   normalizeWorkspacePath,
   resolveBotWorkspacePath,
 } from "../../computers/screens/computer-support.js";
-import { messageBot } from "../../messaging/bot-messages.js";
+import { messageBot, unresolvedBotError } from "../../messaging/bot-messages.js";
 import { startBackgroundHelper } from "../../tasks/background-helpers.js";
 import type { RunContext } from "../assembly/run-context.js";
 import {
   canPostLongTaskHeadsUp,
+  canPostUnwatchedUpdate,
   canPublishDurableProgress,
   flushProgress,
-  progressSinceBudgetStart,
   publishInterimMessage,
   publishMidTurnNarration,
+  publishNarrationBeforeAsk,
   showNarrationStatus,
 } from "../lifecycle/run-progress.js";
 import {
   clampUserProgressMessage,
   isProgressMessageTruncated,
-  MID_TURN_PROGRESS_MIN_TURN_AGE_MS,
   messageUserMaxLength,
-  midTurnProgressBudgetUsed,
 } from "../lifecycle/user-progress.js";
 import type { ToolCall, ToolHandlers } from "./run-tool-gate.js";
 import type { AttachmentBlock } from "./run-tools-files.js";
-import { readWorkspaceFile, saveWorkspaceFile } from "./run-tools-files.js";
+import {
+  FILE_NOT_READABLE,
+  FILE_TOO_LARGE,
+  readWorkspaceFile,
+  saveWorkspaceFile,
+} from "./run-tools-files.js";
 
-const ZIP_HELPS = new Set(["file not found or unreadable", "unsupported attachment type"]);
+const ZIP_HELPS = new Set([FILE_NOT_READABLE, FILE_TOO_LARGE, "unsupported attachment type"]);
 
 /** `recipientId` is the bot the files were prepared for; delivery must go to that same bot. */
 type SentFiles = { files: AttachmentBlock[]; sharedPaths: string[]; recipientId?: string };
@@ -61,7 +65,20 @@ async function prepareSentFiles(
   if ("error" in paths) return paths;
   if (!paths.length) return { files: [], sharedPaths: [] };
   const target = await findRecipient(ctx, recipient);
-  if (!target) return { error: "no bot found with that id or name. Nothing was sent." };
+  if (!target) {
+    if (recipient.groupId) return { error: "no bot found with that id or name. Nothing was sent." };
+    const candidates = await ctx.deps.prisma.bot.findMany({
+      where: { spaceId: ctx.run.spaceId, archivedAt: null },
+      select: { id: true, name: true, thread: { select: { id: true } } },
+    });
+    return { error: `${unresolvedBotError(candidates, ctx.bot.id)}. Nothing was sent.` };
+  }
+  // Only a member's own private chat can message a private bot, and it has no files to send.
+  if (!recipient.groupId && isPrivateBot(target)) {
+    return {
+      error: `${target.name} keeps a private chat with each member, so only a member's own private chat can message it. Nothing was sent.`,
+    };
+  }
   const { bot } = ctx;
   if (
     bot.computerId &&
@@ -99,6 +116,9 @@ async function savedCopies(
   paths: string[],
   owner: { botId: string; groupId?: string },
 ): Promise<{ error: string } | AttachmentBlock[]> {
+  if (ctx.computer.available === false) {
+    return { error: "no computer is configured for this bot. Nothing was sent." };
+  }
   const read: Array<{ path: string; bytes: Uint8Array }> = [];
   for (const path of paths) {
     const file = await readWorkspaceFile(ctx, call, path);
@@ -138,7 +158,13 @@ async function findRecipient(
       archivedAt: null,
       ...(recipient.groupId ? { groupMembers: { some: { groupId: recipient.groupId } } } : {}),
     },
-    select: { id: true, name: true, computerId: true, computerSwitching: true },
+    select: {
+      id: true,
+      name: true,
+      conversationMode: true,
+      computerId: true,
+      computerSwitching: true,
+    },
   });
   const target = resolveBotAddress(candidates, recipient);
   return target && target.id !== bot.id ? target : undefined;
@@ -150,6 +176,9 @@ async function sharedFiles(
   call: ToolCall,
   paths: string[],
 ): Promise<{ error: string } | SentFiles> {
+  if (ctx.computer.available === false) {
+    return { error: "no computer is configured for this bot. Nothing was sent." };
+  }
   let computer: Awaited<ReturnType<typeof ctx.computer.get>>;
   try {
     computer = await ctx.computer.get("tool", call.name);
@@ -218,6 +247,9 @@ function deliveredMessage(
   return { message: `${text.trim()}${list}` };
 }
 
+const PRIVATE_CHAT_STAYS =
+  "This is a member's private chat, so nothing from it goes to a group, another bot in a group, or a connected agent. Nothing was sent.";
+
 /** Messages to the user, other bots and connected agents, and calls. */
 export const messagingTools: ToolHandlers = {
   async call_user(ctx, call) {
@@ -227,9 +259,11 @@ export const messagingTools: ToolHandlers = {
       ctx.source.messagingChannelRun ||
       thread.groupId ||
       ctx.source.voiceCall ||
-      isBackgroundRunTrigger(run.trigger)
+      !ctx.source.ownerStartedRun
     ) {
-      return call.finish({ error: "Calls require a one-to-one chat." });
+      return call.finish({
+        error: "Calls require a user-initiated chat or routine in a one-to-one conversation.",
+      });
     }
     return call.finish(
       await requestUserCall(deps, run, {
@@ -289,33 +323,36 @@ export const messagingTools: ToolHandlers = {
     await showNarrationStatus(ctx, await publishMidTurnNarration(ctx));
     // A mid-task message handled meanwhile may have granted a new allowance; keep it.
     reply.steeringReplyPending ||= answering;
+    const result = truncated
+      ? {
+          ok: true,
+          truncated: true,
+          note: `This progress update was cut off at ${maxLength} characters and the user only saw the truncated version above — it did NOT deliver your full content. message_user is for short interim beats only, never the final answer. Put your complete answer in your normal final reply instead of relying on this truncated update.`,
+        }
+      : { ok: true };
+    // The person already has this text, unless it answers a message they just sent.
+    const repeat = !reply.steeringReplyPending && reply.midTurnUserTexts.at(-1) === text;
+    // An update that can't be a chat message yet is shown as the working line, so the bot has
+    // nothing to resend. As the bot's latest word, it becomes the reply if the bot writes none.
     if (
+      !repeat &&
       ctx.replyMode === "chat" &&
       !canPublishDurableProgress(reply) &&
-      !canPostLongTaskHeadsUp(ctx)
+      !canPostLongTaskHeadsUp(ctx) &&
+      !canPostUnwatchedUpdate(ctx)
     ) {
-      return call.finish({
-        ok: true,
-        note: midTurnProgressBudgetUsed(progressSinceBudgetStart(reply))
-          ? "This update was not posted. The chat already has enough interim messages for this run. Do not send more progress updates — keep working and put everything in your final reply."
-          : `This update was not posted because the turn just started. Keep working and put anything the person needs in your final reply. Once the turn has run ${MID_TURN_PROGRESS_MIN_TURN_AGE_MS / 1000} seconds, a later update can be posted.`,
-      });
+      reply.workingNotes.length = 0;
+      reply.lastDiscardedMidTurnNarration = text;
+      await showNarrationStatus(ctx, text);
+      return call.finish(result);
     }
-    await publishInterimMessage(ctx, text, true);
+    if (!repeat) await publishInterimMessage(ctx, text, true);
     // The person already has this message; notes written before it are no longer a missing answer.
     if (ctx.replyMode === "messages") {
       reply.workingNotes.length = 0;
       reply.lastDiscardedMidTurnNarration = "";
     }
-    return call.finish(
-      truncated
-        ? {
-            ok: true,
-            truncated: true,
-            note: `This progress update was cut off at ${maxLength} characters and the user only saw the truncated version above — it did NOT deliver your full content. message_user is for short interim beats only, never the final answer. Put your complete answer in your normal final reply instead of relying on this truncated update.`,
-          }
-        : { ok: true },
-    );
+    return call.finish(result);
   },
   async message_bot(ctx, call) {
     const { deps, run, bot } = ctx;
@@ -344,6 +381,7 @@ export const messagingTools: ToolHandlers = {
         intent: args.intent as "request" | "result" | "question" | "status" | "fyi" | undefined,
         deliveryKey: effectKey,
         files: stored.files,
+        hasSharedFiles: stored.sharedPaths.length > 0,
       },
     );
     if (!sent.ok) return call.finish({ error: sent.error });
@@ -383,6 +421,7 @@ export const messagingTools: ToolHandlers = {
     return call.finish(result);
   },
   async message_agent(ctx, call) {
+    if (ctx.privateMemberUserId) return call.finish({ error: PRIVATE_CHAT_STAYS });
     const { deps, run, bot } = ctx;
     const { args, effectKey } = call;
     const result = await messageConnectedAgent(
@@ -399,6 +438,7 @@ export const messagingTools: ToolHandlers = {
     return call.finish(result);
   },
   async handoff_to_bot(ctx, call) {
+    if (ctx.privateMemberUserId) return call.finish({ error: PRIVATE_CHAT_STAYS });
     const { deps, run, thread } = ctx;
     const { args, effectKey } = call;
     const groupId = args.group_id ? String(args.group_id).trim() : thread.groupId;
@@ -413,6 +453,9 @@ export const messagingTools: ToolHandlers = {
     if ("error" in stored) return call.finish({ error: stored.error });
     const delivered = deliveredMessage(ctx, args.message, stored.sharedPaths);
     if ("error" in delivered) return call.finish({ error: delivered.error });
+    // A handoff in its own group ends the turn with no reply, so the stage's result is posted
+    // first, where the next member reads it.
+    if (groupId === thread.groupId) await publishNarrationBeforeAsk(ctx);
     const result = await handoffToGroupBot(deps, run, groupId, {
       bot_id: stored.recipientId ?? (args.bot_id ? String(args.bot_id) : undefined),
       confirm_name: stored.recipientId
@@ -428,6 +471,7 @@ export const messagingTools: ToolHandlers = {
     return call.finish(result);
   },
   async post_to_group(ctx, call) {
+    if (ctx.privateMemberUserId) return call.finish({ error: PRIVATE_CHAT_STAYS });
     const { deps, run } = ctx;
     const { args, effectKey } = call;
     const invalid = messageError(ctx, args.message);

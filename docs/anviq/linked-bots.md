@@ -35,14 +35,14 @@ colour and follows later renames.
 
 ## How it works
 
-| Part | Where |
-| --- | --- |
-| Linking, listing, run-time lookup | `packages/db/src/linked-bots.ts` |
-| Leaving an organization | `packages/db/src/linked-bot-lifecycle.ts`, called from `departSpace` |
-| Picker data | `bots.linkable` in `apps/api/src/routes/bots.ts` |
-| Group create and update | `resolveGroupBotIds`, which swaps a picked bot for its link and creates the link when missing |
-| Picker screen | `MemberPicker` in `apps/web/src/pages/space/GroupPanel.tsx` |
-| Run-time persona | `withLinkedBotHome` used from `packages/adapters/src/runs/turn/run-model.ts` |
+| Part                              | Where                                                                                         |
+| --------------------------------- | --------------------------------------------------------------------------------------------- |
+| Linking, listing, run-time lookup | `packages/db/src/linked-bots.ts`                                                              |
+| Leaving an organization           | `packages/db/src/linked-bot-lifecycle.ts`, called from `departSpace`                          |
+| Picker data                       | `bots.linkable` in `apps/api/src/routes/bots.ts`                                              |
+| Group create and update           | `resolveGroupBotIds`, which swaps a picked bot for its link and creates the link when missing |
+| Picker screen                     | `MemberPicker` in `apps/web/src/pages/space/GroupPanel.tsx`                                   |
+| Run-time persona                  | `withLinkedBotHome` used from `packages/adapters/src/runs/turn/run-model.ts`                  |
 
 A link is an ordinary bot row with `linkedFromBotId` set, which is why it can sit in a group, own a
 browser profile and run on a computer like any other bot.

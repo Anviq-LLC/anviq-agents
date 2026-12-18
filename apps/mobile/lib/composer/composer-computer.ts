@@ -2,12 +2,11 @@ import type { UserDeviceSummary } from "@anviq/contracts";
 import type { ChatComputerOption } from "@anviq/core";
 import { buildChatComputerState, HOSTED_COMPUTER_VALUE } from "@anviq/core";
 import { t } from "@lingui/core/macro";
-import type { DataTag, QueryKey } from "@tanstack/react-query";
 import { Alert } from "react-native";
 import { listUserDevices } from "../account/user-devices";
 import { currentApiBase } from "../api/api";
 import { currentSessionGeneration } from "../api/session";
-import { useSave } from "../query/query";
+import { taggedQueryKey, useSave } from "../query/query";
 import { useScreenQuery } from "../query/screen-query";
 
 export type ComposerComputer = {
@@ -18,27 +17,12 @@ export type ComposerComputer = {
   onSelect: (value: string) => void;
 };
 
-const HOSTED_ACTION_ID = "hosted";
-const DEVICE_ACTION_PREFIX = "device:";
-
-export function computerMenuActionId(value: string): string {
-  return value === HOSTED_COMPUTER_VALUE ? HOSTED_ACTION_ID : `${DEVICE_ACTION_PREFIX}${value}`;
-}
-
-export function parseComputerMenuActionId(actionId: string): string | null {
-  if (actionId === HOSTED_ACTION_ID) return HOSTED_COMPUTER_VALUE;
-  if (actionId.startsWith(DEVICE_ACTION_PREFIX)) {
-    return actionId.slice(DEVICE_ACTION_PREFIX.length);
-  }
-  return null;
-}
-
 function userDevicesQuery() {
-  const queryKey = [
+  const queryKey = taggedQueryKey<UserDeviceSummary[]>([
     `server:${currentApiBase()}`,
     `session:${currentSessionGeneration()}`,
     "user-devices",
-  ] as unknown as DataTag<QueryKey, UserDeviceSummary[], Error>;
+  ]);
   return {
     queryKey,
     queryFn: () => listUserDevices(),

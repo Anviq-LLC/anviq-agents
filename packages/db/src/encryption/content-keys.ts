@@ -152,6 +152,11 @@ export interface SpaceKeyRecord {
   wrappedKey: string;
 }
 
+// Provider thread ids are not Anviq Agents threads. Receipts can also outlive their identity.
+export const OUTBOUND_KEY_SCOPE = "system:messaging_outbound";
+export const OUTBOUND_OWNER_COLUMNS = ["idempotencyKey", "kind", "identityId", "threadId"] as const;
+export const OUTBOUND_OWNER_SQL = `array_to_json(ARRAY[${OUTBOUND_OWNER_COLUMNS.map((column) => `"${column}"`).join(", ")}])::text`;
+
 /** Tables whose rows the ring can resolve to a space and an owner. */
 export type SpaceSource =
   | "threads"
@@ -160,14 +165,25 @@ export type SpaceSource =
   | "memory_documents"
   | "memory_revisions"
   | "bots"
-  | "tasks"
   | "agent_skills"
   | "scratchpad_items"
   | "ticket_comments"
   | "routines"
   | "tickets"
+  | "member_memory_documents"
+  | "member_memory_revisions"
+  | "memory_suggestions"
   | "bot_email_messages"
-  | "meeting_sessions";
+  | "meeting_sessions"
+  | "phone_calls"
+  | "native_calendar_requests"
+  | "routine_items"
+  | "page_reader_states"
+  | "collection_records"
+  | "messaging_outbound"
+  | "tasks"
+  | "external_conversations"
+  | "external_messages";
 
 export interface SpaceKeyStore {
   forSpace(spaceId: string): Promise<SpaceKeyRecord[]>;
@@ -197,14 +213,25 @@ export const ROW_OWNER: Record<SpaceSource, string> = {
   memory_documents: "userId",
   memory_revisions: "documentId",
   bots: "userId",
-  tasks: "userId",
+  tasks: "threadId",
   agent_skills: "userId",
   scratchpad_items: "userId",
   ticket_comments: "ticketId",
   routines: "userId",
   tickets: "boardId",
+  member_memory_documents: "botId",
+  member_memory_revisions: "documentId",
+  memory_suggestions: "botId",
   bot_email_messages: "botId",
   meeting_sessions: "userId",
+  phone_calls: "userId",
+  native_calendar_requests: "userId",
+  routine_items: "routineId",
+  page_reader_states: "userId",
+  collection_records: "collectionId",
+  messaging_outbound: "idempotencyKey",
+  external_conversations: "botId",
+  external_messages: "externalConversationId",
 };
 
 export interface Queryable {
@@ -227,14 +254,25 @@ const ROW_CONTEXT: Record<SpaceSource, string> = {
   messages: `SELECT t."spaceId", m."threadId" AS owner FROM messages m JOIN threads t ON t.id = m."threadId" WHERE m.id = $1`,
   memory_revisions: `SELECT d."spaceId", r."documentId" AS owner FROM memory_revisions r JOIN memory_documents d ON d.id = r."documentId" WHERE r.id = $1`,
   bots: `SELECT "spaceId", "userId" AS owner FROM bots WHERE id = $1`,
-  tasks: `SELECT "spaceId", "userId" AS owner FROM tasks WHERE id = $1`,
+  tasks: `SELECT "spaceId", "threadId" AS owner FROM tasks WHERE id = $1`,
   agent_skills: `SELECT "spaceId", "userId" AS owner FROM agent_skills WHERE id = $1`,
   scratchpad_items: `SELECT "spaceId", "userId" AS owner FROM scratchpad_items WHERE id = $1`,
   ticket_comments: `SELECT "spaceId", "ticketId" AS owner FROM ticket_comments WHERE id = $1`,
   routines: `SELECT "spaceId", "userId" AS owner FROM routines WHERE id = $1`,
   tickets: `SELECT "spaceId", "boardId" AS owner FROM tickets WHERE id = $1`,
+  member_memory_documents: `SELECT "spaceId", "botId" AS owner FROM member_memory_documents WHERE id = $1`,
+  member_memory_revisions: `SELECT d."spaceId", r."documentId" AS owner FROM member_memory_revisions r JOIN member_memory_documents d ON d.id = r."documentId" WHERE r.id = $1`,
+  memory_suggestions: `SELECT "spaceId", "botId" AS owner FROM memory_suggestions WHERE id = $1`,
+  native_calendar_requests: `SELECT "spaceId", "userId" AS owner FROM native_calendar_requests WHERE id = $1`,
+  routine_items: `SELECT "spaceId", "routineId" AS owner FROM routine_items WHERE id = $1`,
   meeting_sessions: `SELECT "spaceId", "userId" AS owner FROM meeting_sessions WHERE id = $1`,
+  phone_calls: `SELECT "spaceId", "userId" AS owner FROM phone_calls WHERE id = $1`,
   bot_email_messages: `SELECT "spaceId", "botId" AS owner FROM bot_email_messages WHERE id = $1`,
+  page_reader_states: `SELECT "spaceId", "userId" AS owner FROM page_reader_states WHERE id = $1`,
+  collection_records: `SELECT "spaceId", "collectionId" AS owner FROM collection_records WHERE id = $1`,
+  messaging_outbound: `SELECT '${OUTBOUND_KEY_SCOPE}' AS "spaceId", ${OUTBOUND_OWNER_SQL} AS owner FROM messaging_outbound WHERE id = $1`,
+  external_conversations: `SELECT "spaceId", "botId" AS owner FROM external_conversations WHERE id = $1`,
+  external_messages: `SELECT c."spaceId", m."externalConversationId" AS owner FROM external_messages m JOIN external_conversations c ON c.id = m."externalConversationId" WHERE m.id = $1`,
 };
 
 /**
@@ -314,10 +352,11 @@ class TtlCache<V> {
     private readonly ttlMs: number,
     private readonly max: number,
   ) {}
-  get(key: string): V | undefined {
+  /** The value, unless it expires within `freshForMs`. */
+  get(key: string, freshForMs = 0): V | undefined {
     const entry = this.entries.get(key);
     if (!entry) return;
-    if (entry.expires <= Date.now()) {
+    if (entry.expires <= Date.now() + freshForMs) {
       this.entries.delete(key);
       return;
     }
@@ -379,8 +418,8 @@ export class ContentKeyRing {
     return promise;
   }
 
-  private async unwrap(record: SpaceKeyRecord): Promise<DataKey> {
-    const cached = this.keys.get(record.id);
+  private async unwrap(record: SpaceKeyRecord, freshForMs = 0): Promise<DataKey> {
+    const cached = this.keys.get(record.id, freshForMs);
     if (cached) return cached;
     const key: DataKey = {
       id: record.id,
@@ -390,6 +429,22 @@ export class ContentKeyRing {
     };
     this.keys.set(record.id, key);
     return key;
+  }
+
+  /**
+   * Loads a space's keys so they stay in memory at least `freshForMs` longer, reloading them when
+   * they would expire sooner. The keys in memory stay usable until their replacements are in.
+   */
+  async preload(spaceId: string, freshForMs: number): Promise<void> {
+    const cached = this.versions.get(spaceId, freshForMs);
+    if (cached?.every((key) => this.keys.get(key.id, freshForMs))) return;
+    await this.once(`preload:${spaceId}`, async () => {
+      const records = await this.store.forSpace(spaceId);
+      const keys = await Promise.all(records.map((record) => this.unwrap(record, freshForMs)));
+      // A rotation that finished meanwhile cached a newer version; keep it.
+      const newest = this.versions.get(spaceId)?.at(-1)?.version ?? 0;
+      if (keys.length && keys.at(-1)!.version >= newest) this.versions.set(spaceId, keys);
+    });
   }
 
   /** Every key version of a space, oldest first. Empty when the space has none yet. */

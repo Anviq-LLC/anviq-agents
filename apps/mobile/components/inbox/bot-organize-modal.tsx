@@ -25,6 +25,8 @@ import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import { SNOOZE_LABELS } from "../../lib/inbox/inbox-swipe";
 import { confirmDeleteSection } from "../../lib/inbox/sections/confirm-delete-section";
+import { useSideInsets } from "../../lib/layout/side-insets";
+import { announceToScreenReader } from "../../lib/native/announce";
 import { native, useThemedStyles } from "../../lib/native/native";
 import { NativeActionButton } from "../native/native-action-button";
 import { NativeSheet, useNativeSheet } from "../native/native-sheet";
@@ -46,6 +48,7 @@ export function BotOrganizeModal({
   onDeleteSection,
   snoozed,
   onSnooze,
+  onReorder,
 }: {
   bot: Pick<MobileBot, "name" | "pinned" | "sectionId"> &
     Partial<Pick<MobileBot, "notifyOnFinish">>;
@@ -59,9 +62,12 @@ export function BotOrganizeModal({
   snoozed?: boolean;
   /** An ISO wake time, or null to unsnooze. */
   onSnooze?: (until: string | null) => Promise<void>;
+  /** Closes the sheet and enters bot reorder mode. */
+  onReorder?: () => void;
 }) {
   const Sheet = useNativeSheet();
   const styles = useThemedStyles(createBotOrganizeStyles);
+  const sideInsets = useSideInsets();
   const { t, i18n } = useLingui();
   const currentSection = sections.find((section) => section.id === bot.sectionId) ?? null;
   const [mode, setMode] = useState<"idle" | "create" | "rename">("idle");
@@ -77,7 +83,9 @@ export function BotOrganizeModal({
       await request();
       onClose();
     } catch (err) {
-      setError(errorText(err, fallback));
+      const message = errorText(err, fallback);
+      setError(message);
+      announceToScreenReader(message);
       setSaving(false);
     }
   }
@@ -131,6 +139,20 @@ export function BotOrganizeModal({
         />
         <Text style={styles.actionLabel}>{bot.pinned ? t`Unpin` : t`Pin`}</Text>
       </Pressable>
+      {onReorder ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={saving}
+          onPress={() => {
+            onClose();
+            onReorder();
+          }}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+        >
+          <NativeSymbol ios="arrow.up.arrow.down" android="swap-vertical-outline" size={18} />
+          <Text style={styles.actionLabel}>{t`Reorder`}</Text>
+        </Pressable>
+      ) : null}
       {typeof bot.notifyOnFinish === "boolean" ? (
         <Pressable
           accessibilityRole="button"
@@ -291,7 +313,7 @@ export function BotOrganizeModal({
         allowSwipeDismissal
         onRequestClose={onClose}
       >
-        <FormSheetKeyboardAvoidingView style={styles.formSheet}>
+        <FormSheetKeyboardAvoidingView style={{ ...styles.formSheet, ...sideInsets }}>
           {content}
         </FormSheetKeyboardAvoidingView>
       </Modal>

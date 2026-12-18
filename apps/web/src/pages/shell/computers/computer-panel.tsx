@@ -9,6 +9,7 @@ import { ComputersUnavailableHint } from "../../../components/computers/Computer
 import { runsOnUserMachine } from "../../../lib/computers/computer-sandbox";
 import { screenFrames, screenIframeSandbox } from "../../../lib/computers/computer-screen";
 import { DesktopKindEmptyState } from "./computer-view";
+import type { useComputerControls } from "./use-computer-controls";
 
 type ComputerPanelProps = {
   bot: Bot;
@@ -202,5 +203,32 @@ function ComputerPreview({
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** The computer panel for the open chat, wired to the shell's computer controls. */
+export function ActiveComputerPanel({
+  bot,
+  controls,
+  sandboxProvider,
+  onSandboxProvider,
+  onOpenComputerSettings,
+}: {
+  bot: Bot;
+  controls: ReturnType<typeof useComputerControls>;
+  sandboxProvider: string | undefined;
+  onSandboxProvider: (sandboxProvider: string) => void;
+  onOpenComputerSettings?: () => void;
+}) {
+  return (
+    <ComputerPanel
+      {...controls.panelProps(bot)}
+      sandboxProvider={sandboxProvider}
+      onRecovered={(next) => {
+        onSandboxProvider(next);
+        controls.holdComputerRecovery();
+      }}
+      onOpenComputerSettings={onOpenComputerSettings}
+    />
   );
 }

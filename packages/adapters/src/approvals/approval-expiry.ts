@@ -1,6 +1,6 @@
 import type { JobPublisher, JobTransaction } from "@anviq/adapter-kit";
 import { approvalExpireJob } from "@anviq/adapter-kit";
-import { approvalCardExpires, UNATTENDED_APPROVAL_EXPIRE_AFTER_MS } from "@anviq/core";
+import { approvalCardExpires, unattendedApprovalExpireAfterMs } from "@anviq/core";
 import type { PrismaClient, ThreadEvents } from "@anviq/db";
 import { storedMessageBlocks } from "@anviq/db";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
@@ -18,11 +18,7 @@ export async function scheduleApprovalExpiry(
   if (!approvalCardExpires(card.trigger)) return;
   await jobs.enqueueIn(
     tx,
-    approvalExpireJob(
-      card.runId,
-      card.effectId,
-      new Date(now + UNATTENDED_APPROVAL_EXPIRE_AFTER_MS),
-    ),
+    approvalExpireJob(card.runId, card.effectId, new Date(now + unattendedApprovalExpireAfterMs())),
   );
 }
 

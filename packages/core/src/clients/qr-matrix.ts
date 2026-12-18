@@ -4,7 +4,7 @@
  * Zero external dependencies so web and tests can render server pairing codes offline.
  */
 
-export interface QrMatrix {
+interface QrMatrix {
   readonly size: number;
   /** Row-major boolean grid of length `size * size`; `true` is a dark module. */
   readonly modules: readonly boolean[];

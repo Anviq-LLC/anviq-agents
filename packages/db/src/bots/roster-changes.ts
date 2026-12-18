@@ -29,19 +29,22 @@ const PUBLISH_RETRY_MS = 15_000;
 export function publishRosterChange(
   realtime: RealtimeFanout | undefined,
   change: RosterChange,
-  options: { sleep?: (ms: number) => Promise<void> } = {},
+  options: { sleep?: (ms: number) => Promise<void>; waitForDelivery?: boolean } = {},
 ): Promise<void> {
   if (!realtime) return Promise.resolve();
   const topics = [
     ...(change.spaceIds ?? []).map(spaceTopic),
     ...(change.userIds ?? []).map(userTopic),
   ];
-  for (const topic of topics)
-    void retryWhileDatabaseUnavailable(() => realtime.publish(topic, ""), {
+  const deliveries = topics.map((topic) =>
+    retryWhileDatabaseUnavailable(() => realtime.publish(topic, ""), {
       source: "roster signal",
       waitMs: PUBLISH_RETRY_MS,
-      ...options,
-    }).catch((error: unknown) => getLogger().warn("roster signal not published", { error }));
+      sleep: options.sleep,
+    }).catch((error: unknown) => getLogger().warn("roster signal not published", { error })),
+  );
+  // Short-lived commands close their database pool on exit.
+  if (options.waitForDelivery) return Promise.all(deliveries).then(() => undefined);
   return Promise.resolve();
 }
 
@@ -53,7 +56,12 @@ export function loadRosterScope(prisma: PrismaClient, userId: string): Promise<R
     });
     const spaceIds = memberships.map((membership) => membership.spaceId);
     const threads = await prisma.thread.findMany({
-      where: { spaceId: { in: spaceIds }, helperBotId: null },
+      // Another member's private chat is not theirs to hear about, even as a bare signal.
+      where: {
+        spaceId: { in: spaceIds },
+        helperBotId: null,
+        OR: [{ memberUserId: null }, { memberUserId: userId }],
+      },
       select: { id: true },
     });
     return { spaceIds, threadIds: threads.map((thread) => thread.id) };

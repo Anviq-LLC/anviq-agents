@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
-import type { AdapterContext, ArtifactPut, ArtifactStore, ObjectStorage } from "@anviq/adapter-kit";
+import type {
+  AdapterContext,
+  ArtifactPut,
+  ArtifactStore,
+  ArtifactStreamPut,
+  ObjectStorage,
+} from "@anviq/adapter-kit";
 import type { PrismaClient } from "@anviq/db";
 import { ContentDecryptionError, contentEncryptionOf, openArtifact, sealArtifact } from "@anviq/db";
 import {
@@ -38,31 +44,45 @@ export class ObjectArtifactStore implements ArtifactStore {
     return `artifacts/${spaceId}/${match[1]}`;
   }
 
-  async put(artifact: ArtifactPut, context: AdapterContext) {
+  put(artifact: ArtifactPut, context: AdapterContext) {
+    return this.putStream({ ...artifact, bytes: Readable.from([artifact.bytes]) }, context);
+  }
+
+  async putStream(artifact: ArtifactStreamPut, context: AdapterContext) {
     context.signal.throwIfAborted();
     const id = `object:${randomUUID()}`;
     const key = await this.keys.current(context.spaceId);
-    await this.storage.put(
-      this.key(id, context.spaceId),
-      sealArtifact(key, id, Readable.from([artifact.bytes])),
-    );
-    return { id, hash: String(artifact.bytes.byteLength) };
+    let size = 0;
+    const counted = async function* () {
+      for await (const chunk of artifact.bytes) {
+        context.signal.throwIfAborted();
+        size += chunk.byteLength;
+        yield chunk;
+      }
+    };
+    await this.storage.put(this.key(id, context.spaceId), sealArtifact(key, id, counted()));
+    return { id, hash: String(size) };
+  }
+
+  async *getStream(id: string, context: AdapterContext): AsyncGenerator<Uint8Array> {
+    context.signal.throwIfAborted();
+    for await (const part of openArtifact(
+      async (keyId) => {
+        const key = await this.keys.byId(keyId);
+        if (key.spaceId !== context.spaceId)
+          throw new ContentDecryptionError("Encrypted artifact belongs to another space");
+        return key;
+      },
+      id,
+      this.storage.get(this.key(id, context.spaceId)),
+    )) {
+      context.signal.throwIfAborted();
+      yield part;
+    }
   }
 
   async get(id: string, context: AdapterContext) {
-    context.signal.throwIfAborted();
-    const bytes = await buffer(
-      openArtifact(
-        async (keyId) => {
-          const key = await this.keys.byId(keyId);
-          if (key.spaceId !== context.spaceId)
-            throw new ContentDecryptionError("Encrypted artifact belongs to another space");
-          return key;
-        },
-        id,
-        this.storage.get(this.key(id, context.spaceId)),
-      ),
-    );
+    const bytes = await buffer(this.getStream(id, context));
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
 
@@ -83,6 +103,13 @@ export class DeploymentArtifactStore implements ArtifactStore {
   }
   put(artifact: ArtifactPut, context: AdapterContext) {
     return (this.object ?? this.local).put(artifact, context);
+  }
+  putStream(artifact: ArtifactStreamPut, context: AdapterContext) {
+    return (this.object ?? this.local).putStream(artifact, context);
+  }
+  async *getStream(id: string, context: AdapterContext): AsyncGenerator<Uint8Array> {
+    if (id.startsWith(MEETING_TRANSCRIPT_STORAGE_PREFIX)) yield await this.get(id, context);
+    else yield* this.forId(id).getStream(id, context);
   }
   private forId(id: string): ArtifactStore {
     if (!id.startsWith("object:")) return this.local;
@@ -106,6 +133,14 @@ export class DeploymentArtifactStore implements ArtifactStore {
       return Buffer.from(meetingTranscriptText(readMeetingTurns(meeting.id, meeting.transcript)));
     }
     return this.forId(id).get(id, context);
+  }
+  async getBounded(id: string, context: AdapterContext, maxBytes: number) {
+    context.signal.throwIfAborted();
+    if (id.startsWith(MEETING_TRANSCRIPT_STORAGE_PREFIX))
+      throw new Error("Derived artifacts do not support bounded original reads");
+    const store = this.forId(id);
+    if (!store.getBounded) throw new Error("Artifact backend does not support bounded reads");
+    return store.getBounded(id, context, maxBytes);
   }
   async remove(id: string, context: AdapterContext) {
     // This file is a view of the meeting's transcript, with no separate storage object.

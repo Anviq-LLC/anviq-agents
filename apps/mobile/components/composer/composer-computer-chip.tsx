@@ -8,7 +8,7 @@ import type { ComposerComputer } from "../../lib/composer/composer-computer";
 import {
   computerMenuActionId,
   parseComputerMenuActionId,
-} from "../../lib/composer/composer-computer";
+} from "../../lib/composer/computer-menu-action";
 import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
 import { NativeSymbol } from "../native/native-symbol";
 

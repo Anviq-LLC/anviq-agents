@@ -18,6 +18,7 @@ vi.mock("../layout/side-insets", () => ({ useSideInsets: () => ({}) }));
 vi.mock("../appearance/appearance", () => ({ mobileTokens: () => ({ destructive: "#f00" }) }));
 vi.mock("../native/native", () => ({
   native: {},
+  useMobileTokens: () => ({ destructive: "#f00" }),
   useThemedStyles: (create: () => unknown) => create(),
 }));
 vi.mock("../api/roster-signals", () => ({ useSpaceChanges: () => undefined }));
@@ -44,6 +45,7 @@ vi.mock("../../components/settings/settings-group", () => ({
       {title}
     </button>
   ),
+  useStackedSettings: () => false,
 }));
 vi.mock("../../components/native/native-action-button", () => ({
   NativeActionButton: ({ label, onPress }: { label: string; onPress: () => void }) => (
@@ -88,6 +90,10 @@ vi.mock("react-native", () => {
       />
     ),
     ActivityIndicator: () => <span role="status" />,
+    Platform: {
+      OS: "ios",
+      select: <T,>(values: { ios?: T; default?: T }) => values.ios ?? values.default,
+    },
     StyleSheet: { create: (styles: unknown) => styles },
   };
 });

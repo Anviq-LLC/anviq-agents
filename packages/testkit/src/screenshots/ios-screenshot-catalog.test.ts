@@ -12,16 +12,29 @@ const catalogDir = path.join(mobileDir, "e2e", "ios-screenshots");
 
 /** Screens the catalog cannot reach yet, and why. Capture one and remove it here. */
 const UNCOVERED: Record<string, string> = {
-  "add-server": "opens from a server pairing link; no catalog flow opens it yet",
-  "integration-settings": "no catalog flow opens it yet",
+  "add-server":
+    "opens from the account menu to connect a second server; the catalog fixtures use one",
+  "integrations/settings":
+    "opens from a connected integration with its id; the catalog flow does not open one yet",
+  "memory/graph":
+    "opens from the memory overview of a bot with stored notes; the fixtures hold none",
+  "memory/history": "opens from a note with earlier versions; the fixtures hold none",
+  "calendar/index": "behind the calendar Labs toggle; the catalog fixtures do not enable it",
+  "collections/index": "behind the collections Labs toggle; the catalog fixtures do not enable it",
+  "feedback/index": "opens only on billing deployments; the catalog fixtures run without billing",
   "integration-setup": "redirects to Integrations",
-  "memory-graph": "no catalog flow opens it yet",
-  "memory-history": "no catalog flow opens it yet",
+  "mail/index": "behind the mail Labs toggle; the catalog fixtures do not enable it",
   "meeting-calendar": "the catalog fixtures do not enable a meeting calendar",
   "meeting-transcript": "the catalog fixtures produce no meeting transcripts",
   meetings: "the catalog fixtures do not enable a meeting provider",
   "model-settings": "opens only for a model the catalog cannot describe; the fixtures connect none",
+  "new-section":
+    "opens on Android or when the account has multiple spaces; single-space iOS uses the native prompt",
+  pair: "requires a desktop This computer pairing code; the catalog fixtures run without a desktop host",
   share: "Android only: iOS has no share extension yet",
+  "bot-templates/share":
+    "opens from a bot's own menu with its id; the catalog flow does not open one yet",
+  "this-phone": "Android only: iOS has no app usage action yet",
 };
 
 /** Route names under app/, without route groups, layouts, or Expo Router hooks. */

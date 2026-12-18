@@ -13,13 +13,13 @@ import type { RouterContext } from "./context.js";
 type Deps = RouterContext["deps"];
 type Scope = "bot" | "user";
 
-export class MemoryPathError extends ClientError {
+class MemoryPathError extends ClientError {
   constructor(problem: string) {
     super("BAD_REQUEST", `That is not a usable note path (${problem}).`, "MEMORY_PATH_INVALID");
   }
 }
 
-export class MemoryNoteExistsError extends ClientError {
+class MemoryNoteExistsError extends ClientError {
   constructor(path: string) {
     super("CONFLICT", `${path} already exists.`, "MEMORY_NOTE_EXISTS");
   }

@@ -1,4 +1,4 @@
-export type LineChange = { kind: "same" | "add" | "remove"; text: string };
+type LineChange = { kind: "same" | "add" | "remove"; text: string };
 
 /** Past this many line pairs the table would be slow, so the whole text is shown as replaced. */
 const MAX_PAIRS = 4_000_000;

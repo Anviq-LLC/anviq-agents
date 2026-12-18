@@ -1,7 +1,8 @@
-import type { ComputerMode, ComputerStatus as ContractComputerStatus } from "@anviq/contracts";
+import type { ComputerStatus as ContractComputerStatus } from "@anviq/contracts";
 import { isLocalhostOrLoopbackIp, isPrivateNetworkHost } from "@anviq/contracts";
 import type { ScreenPageState } from "@anviq/core";
 import { isRetryableError, SCREEN_PAGE_STATES } from "@anviq/core";
+import { computerLabel } from "@anviq/i18n/computer-usage";
 import { ph, t } from "@lingui/core/macro";
 
 /**
@@ -174,10 +175,6 @@ export function controlLabel(computer: ComputerStatus | null, name: string) {
   if (computer?.busyBotName) return t`${ph({ name: computer.busyBotName })} is using it`;
   if (computer?.state === "suspended") return t`Asleep`;
   return computerLabel(computer?.mode, name);
-}
-
-export function computerLabel(mode: ComputerMode | undefined, name: string) {
-  return mode === "dedicated" ? t`${name}’s computer` : t`Team Computer`;
 }
 
 /**

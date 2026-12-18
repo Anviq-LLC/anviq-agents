@@ -6,18 +6,18 @@ folder.
 
 ## Features
 
-| Feature | Page | Where it lives |
-| --- | --- | --- |
-| Organizations: roles, invitations, deleting one, the team activity log | [Organizations](./organizations.md) | Upstream's Organization settings, extended |
-| Company memory and suggestions | [Company memory](./company-memory.md) | Settings, Organization, Company memory |
-| Linked bots: a personal bot taking part in a team space | [Linked bots](./linked-bots.md) | Team groups, member picker |
-| Organization key custody and extra sealed content | [Content encryption](../content-encryption.md) | `content-encryption org-key` command |
-| Phone-width layout rules for the web app | [Phone-width layout](./mobile-web.md) | Shared dialogs and overlays |
-| Choosing the computer per conversation | [Choose computer per chat](./choose-computer-per-chat.md) | Private bot composer (`Run on`) |
-| Fleet updates with backup, canary stages and rollback | [Fleet management](../fleet-management.md) | `infra/compose/fleet.sh` |
-| One self-hosted server reachable from web, desktop and mobile | [One server, every device](./self-host-reachability.md) | Self-host reachability guide |
-| Mobile server pairing link and QR code | [Mobile server link](./mobile-server-link.md) | Settings → General → Mobile app |
-| Desktop server-only first-launch setup | [Desktop server setup](./desktop-server-setup.md) | Desktop setup window |
+| Feature                                                                | Page                                                      | Where it lives                             |
+| ---------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------ |
+| Organizations: roles, invitations, deleting one, the team activity log | [Organizations](./organizations.md)                       | Upstream's Organization settings, extended |
+| Company memory and suggestions                                         | [Company memory](./company-memory.md)                     | Settings, Organization, Company memory     |
+| Linked bots: a personal bot taking part in a team space                | [Linked bots](./linked-bots.md)                           | Team groups, member picker                 |
+| Organization key custody and extra sealed content                      | [Content encryption](../content-encryption.md)            | `content-encryption org-key` command       |
+| Phone-width layout rules for the web app                               | [Phone-width layout](./mobile-web.md)                     | Shared dialogs and overlays                |
+| Choosing the computer per conversation                                 | [Choose computer per chat](./choose-computer-per-chat.md) | Private bot composer (`Run on`)            |
+| Fleet updates with backup, canary stages and rollback                  | [Fleet management](../fleet-management.md)                | `infra/compose/fleet.sh`                   |
+| One self-hosted server reachable from web, desktop and mobile          | [One server, every device](./self-host-reachability.md)   | Self-host reachability guide               |
+| Mobile server pairing link and QR code                                 | [Mobile server link](./mobile-server-link.md)             | Settings → General → Mobile app            |
+| Desktop server-only first-launch setup                                 | [Desktop server setup](./desktop-server-setup.md)         | Desktop setup window                       |
 
 The key custody and fleet rows still live in pages that mix upstream and fork material. They move into this folder
 as they are rewritten.

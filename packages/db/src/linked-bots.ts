@@ -14,43 +14,7 @@ import { lockSpaceForContentCreation } from "./spaces/spaces.js";
  * by oversight. Code that means to work with links names `linkedFromBotId` in its filter.
  */
 
-const FILTERED_OPERATIONS = new Set([
-  "findFirst",
-  "findFirstOrThrow",
-  "findMany",
-  "findUnique",
-  "findUniqueOrThrow",
-  "count",
-  "aggregate",
-  "groupBy",
-  "updateMany",
-  "deleteMany",
-]);
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-/** The arguments of a bot query with link rows left out, unless the query names `linkedFromBotId`. */
-export function withoutLinkedBots(operation: string, args: unknown): unknown {
-  if (!FILTERED_OPERATIONS.has(operation)) return args;
-  const base = isPlainObject(args) ? args : {};
-  const where = isPlainObject(base.where) ? base.where : {};
-  if ("linkedFromBotId" in where) return args;
-  return { ...base, where: { ...where, linkedFromBotId: null } };
-}
-
-export function withLinkedBotsHidden(prisma: PrismaClient): PrismaClient {
-  return prisma.$extends({
-    query: {
-      bot: {
-        $allOperations({ operation, args, query }) {
-          return query(withoutLinkedBots(operation, args) as typeof args);
-        },
-      },
-    },
-  }) as unknown as PrismaClient;
-}
+export { withLinkedBotsHidden, withoutLinkedBots } from "./database/linked-bots-hidden.js";
 
 /** Whether a person is in a space whose organization has other people in it. */
 async function isTeamSpace(prisma: PrismaClient, spaceId: string, userId: string) {

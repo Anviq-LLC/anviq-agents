@@ -1,22 +1,16 @@
 // @vitest-environment jsdom
 
+import type * as UiWeb from "@anviq/ui-web";
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MobileServerLinkSettings } from "./MobileServerLinkSettings";
 
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) =>
-      strings.reduce((text, part, index) => text + part + (values[index] ?? ""), ""),
-  }),
-  Trans: ({ children }: { children: ReactNode }) => children,
-}));
-
-vi.mock("@anviq/ui-web", () => ({
+vi.mock("@anviq/ui-web", async (importOriginal) => ({
+  ...(await importOriginal<typeof UiWeb>()),
   Button: ({
     variant: _variant,
     size: _size,

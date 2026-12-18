@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Anviq Agents कैमरे का उपयोग करता है ताकि आप बॉट को भेजे जाने वाले संदेश में फ़ोटो जोड़ सकें।",
+    "NSPhotoLibraryUsageDescription": "Anviq Agents आपकी फ़ोटो लाइब्रेरी का उपयोग करता है ताकि आप बॉट को भेजे जाने वाले संदेश में इमेज जोड़ सकें।",
+    "NSPhotoLibraryAddUsageDescription": "Anviq Agents आर्टिफ़ैक्ट से डाउनलोड की गई फ़ोटो और वीडियो को आपकी फ़ोटो लाइब्रेरी में सहेजता है।",
+    "NSLocalNetworkUsageDescription": "Anviq Agents आपके लोकल नेटवर्क पर सेल्फ़-होस्टेड Anviq Agents सर्वर से कनेक्ट होता है।",
+    "NSMicrophoneUsageDescription": "Anviq Agents आपके बॉट्स के साथ वॉइस कॉल के लिए माइक्रोफ़ोन का उपयोग करता है।",
+    "NSSpeechRecognitionUsageDescription": "Anviq Agents वॉइस कॉल के दौरान आपकी आवाज़ को संदेशों में बदलता है।",
+    "NSFaceIDUsageDescription": "Anviq Agents को Face ID का उपयोग करने दें।"
+  }
+}

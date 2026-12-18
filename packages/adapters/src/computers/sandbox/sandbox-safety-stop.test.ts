@@ -1,4 +1,5 @@
 import type { AgentHomeStore, JobPublisher } from "@anviq/adapter-kit";
+import { COMPUTER_RECOVERY_REQUIRED_ERROR } from "@anviq/contracts";
 import type { PrismaClient, ThreadEvents } from "@anviq/db";
 import { DesktopSandbox, SandboxNotFoundError } from "novita-sandbox";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ import { createRunSandbox } from "./host-aware-sandbox.js";
 import {
   isSandboxDamagedError,
   isSandboxGoneError,
+  isSandboxPausedError,
   SandboxUnsafeStopError,
 } from "./sandbox-errors.js";
 
@@ -138,7 +140,7 @@ describe("unsafe computer stop", () => {
         "computer",
         { ...context, runId: "scheduled-run" },
       ),
-    ).rejects.toThrow("requires recovery");
+    ).rejects.toThrow(COMPUTER_RECOVERY_REQUIRED_ERROR);
     expect(native.desktop.connect).not.toHaveBeenCalled();
     expect(native.desktop.create).toHaveBeenCalledOnce();
     expect(cloudState).toBe("paused");
@@ -154,7 +156,9 @@ describe("unsafe computer stop", () => {
       });
       await expect(
         runningNovitaDesktop(await nativeNovitaApi("test-key"), "guest"),
-      ).rejects.toThrow("paused");
+      ).rejects.toSatisfy(
+        (error) => error instanceof Error && isSandboxPausedError(error) === (state === "paused"),
+      );
       expect(native.desktop.connect).not.toHaveBeenCalled();
     },
   );

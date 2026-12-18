@@ -39,7 +39,7 @@ const END_CALL_TOOL = {
 
 const TRANSCRIPT_MAX = 4_000;
 
-export interface LiveVoiceGatewayDeps extends VoiceDeps {
+interface LiveVoiceGatewayDeps extends VoiceDeps {
   events: { notify(threadId: string, seq: number): Promise<void> };
   phoneCallsEnabled: boolean;
   authenticate(request: Request): Promise<Actor | null>;

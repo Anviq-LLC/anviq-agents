@@ -1,26 +1,26 @@
 import { isPrivateNetworkHost } from "./network-host.js";
 
-export const MOBILE_SERVER_LINK_SCHEME = "anviq";
+const MOBILE_SERVER_LINK_SCHEME = "anviq";
 export const MOBILE_SERVER_LINK_ACTION = "add-server";
 
-export type ServerOriginFailureReason =
+type ServerOriginFailureReason =
   | "empty"
   | "invalid"
   | "protocol"
   | "credentials"
   | "insecure_public_http";
 
-export type ServerOriginResult =
+type ServerOriginResult =
   | { ok: true; origin: string }
   | { ok: false; reason: ServerOriginFailureReason };
 
-export type MobileServerLinkFailureReason =
+type MobileServerLinkFailureReason =
   | "malformed"
   | "insecure_public_http"
   | "credentials"
   | "invalid";
 
-export type MobileServerLinkResult =
+type MobileServerLinkResult =
   | { ok: true; origin: string }
   | { ok: false; reason: MobileServerLinkFailureReason };
 

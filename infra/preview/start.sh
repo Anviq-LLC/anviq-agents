@@ -81,6 +81,8 @@ export ANVIQ_LIVE_MODEL_CATALOG=off CONTENT_ENCRYPTION=on
 # Where the API and worker find the scenario; a bundled server cannot locate it from its own path.
 export DEMO_SCENARIO_DIR="$ROOT/infra/preview/scenarios"
 export DEMO_ACCOUNT_EMAIL=$OWNER_EMAIL DEMO_ACCOUNT_PASSWORD=$OWNER_PASSWORD
+# The demo account is the preview's admin, so reviewers can open /admin.
+export ANVIQ_ADMIN_EMAILS=$OWNER_EMAIL
 
 migrate() {
   DATABASE_MIGRATION_URL="postgres://anviq:${PG_OWNER_PASSWORD}@127.0.0.1:5432/anviq" \

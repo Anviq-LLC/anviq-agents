@@ -10,11 +10,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const read = (file) => readFileSync(path.join(root, file), "utf8");
 
 test("desktop and mobile both reject plain http:// on public hosts", () => {
-  const desktop = read("apps/desktop/src/main/setup/setup-config.ts");
+  // Desktop setup validates through the shared normalizer.
+  const desktop = read("packages/contracts/src/clients/network-host.ts");
   assert.match(
     desktop,
     /url\.protocol === "http:" && !isPrivateNetworkHost\(url\.hostname\)/,
-    "desktop setup-config must reject plain http:// for non-private hosts",
+    "the shared server address check must reject plain http:// for non-private hosts",
   );
   const mobile = read("apps/mobile/lib/api/endpoint.ts");
   assert.match(
@@ -22,7 +23,7 @@ test("desktop and mobile both reject plain http:// on public hosts", () => {
     /parsed\.protocol === "http:" && !isPrivateNetworkHost\(parsed\.hostname\)/,
     "mobile endpoint must reject plain http:// for non-private hosts",
   );
-  const deviceClient = read("packages/adapters/src/computers/host/user-device-client.ts");
+  const deviceClient = read("packages/adapters/src/devices/transport/user-device-client.ts");
   assert.match(
     deviceClient,
     /secureHttpOrigin\(options\.serverUrl\) === null/,

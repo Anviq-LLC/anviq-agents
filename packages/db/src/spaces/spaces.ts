@@ -4,14 +4,24 @@ import type { PageShareSecret } from "../artifacts/page-shares.js";
 import { deletePageShareSecrets } from "../artifacts/page-shares.js";
 import { GUEST_ROLE, isOwnerRole, ownedOrganizationId } from "../billing/billing.js";
 import { releasePendingSpacePayments } from "../billing/spending.js";
+import type { DeletedDevSandboxTemplate } from "../computers/dev-sandbox-templates.js";
+import { listSpaceDevSandboxTemplates } from "../computers/dev-sandbox-templates.js";
 import type { PrismaClient } from "../database/client.js";
 import { Prisma } from "../database/client.js";
 import type { HeldLease } from "../database/leases.js";
 import { assertLeaseHeld } from "../database/leases.js";
 import { IsolationError } from "../database/scope.js";
 import { withTransactionRetry } from "../database/transaction-retry.js";
+import { pageImageStorageKeys } from "../pages/page-images.js";
 
 /** Per member, per organization: one person cannot fan out unbounded boundaries. */
+export class SpacePausedError extends ClientError {
+  constructor() {
+    super("FORBIDDEN", "This space is paused", "SPACE_PAUSED");
+    this.name = "SpacePausedError";
+  }
+}
+
 export const MAX_SPACES_PER_MEMBER = 32;
 
 export class SpaceLimitError extends ClientError {
@@ -271,19 +281,20 @@ export async function lockSpaceForContentCreation(
     where: { spaceId_userId: { spaceId: input.spaceId, userId: input.userId } },
     select: {
       organizationId: true,
-      space: { select: { deletingAt: true } },
+      space: { select: { deletingAt: true, pausedAt: true } },
     },
   });
   if (!membership) throw new IsolationError();
   if (membership.space.deletingAt) throw new SpaceDeletionInProgressError();
+  if (membership.space.pausedAt) throw new SpacePausedError();
   return { organizationId: membership.organizationId };
 }
 
 /**
- * Whether a Space takes new work: a run, a retry, maintenance. One being deleted takes none; its
- * work resumes if the deletion is called off. Holds the Space's lock shared until the transaction
- * ends, so a deletion claim, which takes it exclusively, either committed first and is seen here
- * or waits for this work. Call it in a read-committed transaction before locking thread, run or
+ * Whether a Space takes new work: a run, a retry, maintenance. One being deleted or paused takes
+ * none; its work resumes if the deletion is called off or the Space resumes. Holds the Space's
+ * lock shared until the transaction ends, so a deletion claim or a pause, which take it
+ * exclusively, either committed first and is seen here or waits for this work. Call it in a read-committed transaction before locking thread, run or
  * computer rows, which deleting the Space locks after this lock.
  */
 export async function spaceTakesWork(
@@ -293,8 +304,11 @@ export async function spaceTakesWork(
   await tx.$queryRaw(Prisma.sql`
     SELECT pg_advisory_xact_lock_shared(hashtextextended(${spaceId}, 0))::text AS "lock"
   `);
-  const space = await tx.space.findUnique({ where: { id: spaceId }, select: { deletingAt: true } });
-  return !space?.deletingAt;
+  const space = await tx.space.findUnique({
+    where: { id: spaceId },
+    select: { deletingAt: true, pausedAt: true },
+  });
+  return !space?.deletingAt && !space?.pausedAt;
 }
 
 /** Serializes creating a Space in an organization with claiming the organization for deletion. */
@@ -556,6 +570,7 @@ export async function deleteClaimedSpaceForMember(
   artifactKeys: string[];
   homeKeys: string[];
   pageShareSecrets: PageShareSecret[];
+  devSandboxTemplates: DeletedDevSandboxTemplate[];
 }> {
   return withTransactionRetry(() =>
     prisma.$transaction(
@@ -568,19 +583,25 @@ export async function deleteClaimedSpaceForMember(
         });
         if (!claim) throw new SpaceDeletionInProgressError();
         const memberships = await assertSpaceDeletable(tx, input);
-        const [remainingBots, provisioned, artifacts, computers] = await Promise.all([
-          tx.bot.count({ where: { spaceId: input.spaceId } }),
-          tx.computer.count({ where: { spaceId: input.spaceId, providerRef: { not: null } } }),
-          tx.artifact.findMany({
-            where: { spaceId: input.spaceId },
-            select: { storageKey: true },
-          }),
-          tx.computer.findMany({ where: { spaceId: input.spaceId }, select: { homeKey: true } }),
-        ]);
+        const [remainingBots, provisioned, artifacts, computers, devSandboxTemplates] =
+          await Promise.all([
+            tx.bot.count({ where: { spaceId: input.spaceId } }),
+            tx.computer.count({ where: { spaceId: input.spaceId, providerRef: { not: null } } }),
+            tx.artifact.findMany({
+              where: { spaceId: input.spaceId },
+              select: { storageKey: true },
+            }),
+            tx.computer.findMany({
+              where: { spaceId: input.spaceId },
+              select: { homeKey: true },
+            }),
+            listSpaceDevSandboxTemplates(tx, input.spaceId),
+          ]);
         // Content creation is blocked while claimed, so this only trips when teardown
         // was cut short; a retry finishes it.
         if (remainingBots > 0 || provisioned > 0) throw new SpaceDeletionInProgressError();
         const pageShareSecrets = await deletePageShareSecrets(tx, { spaceId: input.spaceId });
+        const pageImageKeys = await pageImageStorageKeys(tx, { spaceId: input.spaceId });
         await rehomeMemberItems(tx, input.spaceId);
         await releasePendingSpacePayments(tx, input.spaceId);
         const { organizationId } = await tx.space.delete({
@@ -592,9 +613,10 @@ export async function deleteClaimedSpaceForMember(
           where: { organizationId, role: GUEST_ROLE, spaceMemberships: { none: {} } },
         });
         const removed = {
-          artifactKeys: artifacts.map((artifact) => artifact.storageKey),
+          artifactKeys: [...artifacts.map((artifact) => artifact.storageKey), ...pageImageKeys],
           homeKeys: computers.map((computer) => computer.homeKey),
           pageShareSecrets,
+          devSandboxTemplates,
         };
         if (input.spaceId !== input.currentSpaceId) {
           return { id: input.currentSpaceId, ...removed };
@@ -879,19 +901,27 @@ export async function deleteClaimedSpace(
     organizationId?: string;
     lease?: Pick<HeldLease, "key" | "fence">;
   },
-): Promise<{ artifactKeys: string[]; pageShareSecrets: PageShareSecret[] } | null> {
+): Promise<{
+  artifactKeys: string[];
+  pageShareSecrets: PageShareSecret[];
+  devSandboxTemplates: DeletedDevSandboxTemplate[];
+} | null> {
   const { spaceId, claimId, soleMemberId, organizationId, lease } = input;
   return withTransactionRetry(() =>
     prisma.$transaction(
       async (tx) => {
         if (lease) await assertLeaseHeld(tx, lease);
         await lockSpaceDeletion(tx, spaceId);
-        const [others, remainingBots, remainingComputers, artifacts] = await Promise.all([
-          soleMemberId ? tx.spaceMember.count({ where: otherNonGuests(spaceId, soleMemberId) }) : 0,
-          tx.bot.count({ where: { spaceId } }),
-          tx.computer.count({ where: { spaceId } }),
-          tx.artifact.findMany({ where: { spaceId }, select: { storageKey: true } }),
-        ]);
+        const [others, remainingBots, remainingComputers, artifacts, devSandboxTemplates] =
+          await Promise.all([
+            soleMemberId
+              ? tx.spaceMember.count({ where: otherNonGuests(spaceId, soleMemberId) })
+              : 0,
+            tx.bot.count({ where: { spaceId } }),
+            tx.computer.count({ where: { spaceId } }),
+            tx.artifact.findMany({ where: { spaceId }, select: { storageKey: true } }),
+            listSpaceDevSandboxTemplates(tx, spaceId),
+          ]);
         if (others > 0) {
           await tx.space.updateMany({
             where: { id: spaceId, deletionClaimId: claimId },
@@ -907,6 +937,7 @@ export async function deleteClaimedSpace(
           where: { pageShare: { is: { spaceId } } },
           select: { id: true, ciphertext: true },
         });
+        const pageImageKeys = await pageImageStorageKeys(tx, { spaceId });
         await releasePendingSpacePayments(tx, spaceId);
         const gone = await tx.space.deleteMany({
           where: { id: spaceId, deletionClaimId: claimId },
@@ -915,8 +946,12 @@ export async function deleteClaimedSpace(
           await tx.organization.deleteMany({ where: { id: organizationId, spaces: { none: {} } } });
         // The Space went to another claim: its rows and stored files are not this caller's.
         return {
-          artifactKeys: gone.count > 0 ? artifacts.map((artifact) => artifact.storageKey) : [],
+          artifactKeys:
+            gone.count > 0
+              ? [...artifacts.map((artifact) => artifact.storageKey), ...pageImageKeys]
+              : [],
           pageShareSecrets: gone.count > 0 ? pageShareSecrets : [],
+          devSandboxTemplates: gone.count > 0 ? devSandboxTemplates : [],
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

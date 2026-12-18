@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { installPageBrowserCommand } from "../../../browser/page-browser-install.js";
 import type { RemoteDesktopSdk } from "../../../computers/sandbox/remote-desktop-sandbox.js";
 import { RemoteDesktopSandboxProvider } from "../../../computers/sandbox/remote-desktop-sandbox.js";
-import { isSandboxGoneError } from "../../../computers/sandbox/sandbox-errors.js";
+import {
+  isSandboxGoneError,
+  SandboxPausedError,
+} from "../../../computers/sandbox/sandbox-errors.js";
 import {
   assertSandboxWorkspaceContract,
   MachineRecords,
@@ -102,6 +105,22 @@ describe("instabox computer backend", () => {
     expect(emulator.computers.has(computer.id)).toBe(false);
     await expect(provider.destroy(computer, ctx)).resolves.toBeUndefined();
     await expect(provider.stop(computer, ctx)).resolves.toBeUndefined();
+  });
+
+  it("keeps an idle-paused disk until an explicit start resumes it", async () => {
+    const { emulator, computer } = await started();
+    emulator.computers.get(computer.id)!.state = "suspended";
+    const elsewhere = emulatedInstabox(emulator).provider();
+    await expect(elsewhere.connectScreen(computer, { view: "stream" }, ctx)).rejects.toBeInstanceOf(
+      SandboxPausedError,
+    );
+    expect(await elsewhere.isStopped(computer, ctx)).toBe(true);
+    const resumed = await elsewhere.provision(
+      { ...request, providerRef: computer.id, providerKind: "instabox" },
+      ctx,
+    );
+    expect(resumed).toMatchObject({ id: computer.id, fresh: false });
+    expect(await elsewhere.isStopped(computer, ctx)).toBe(false);
   });
 
   it("replaces a deleted computer, but not one missing a file", async () => {
@@ -244,6 +263,8 @@ describe("instabox computer sizes", () => {
     const provider = emulatedInstabox(emulator).provider();
     const large = await provider.provision({ ...request, size: "large" }, ctx);
     const standard = await provider.provision({ ...request, size: "standard" }, ctx);
+    expect(large.size).toBe("large");
+    expect(standard.size).toBe("standard");
     expect(sizeOf(emulator, large.id)).toEqual({ vcpus: 8, memMiB: 16384 });
     expect(sizeOf(emulator, standard.id)).toEqual({ vcpus: 4, memMiB: 8192 });
     expect(emulator.requests.filter((name) => name.startsWith("create "))).toEqual([
@@ -270,7 +291,7 @@ describe("instabox computer sizes", () => {
       { ...request, providerRef: computer.id, providerKind: "instabox", size: "large" },
       ctx,
     );
-    expect(resumed).toMatchObject({ id: computer.id, fresh: false });
+    expect(resumed).toMatchObject({ id: computer.id, fresh: false, size: "large" });
     expect(sizeOf(emulator, computer.id)).toEqual({ vcpus: 8, memMiB: 16384 });
     expect(emulator.computers.get(computer.id)!.state).toBe("running");
   });
@@ -295,7 +316,10 @@ describe("instabox computer sizes", () => {
     });
     expect(sizeOf(emulator, computer.id)).toEqual({ vcpus: 4, memMiB: 8192 });
     // The lifecycle then starts it at the size it has.
-    await expect(provider.provision(reconnect, ctx)).resolves.toMatchObject({ fresh: false });
+    await expect(provider.provision(reconnect, ctx)).resolves.toMatchObject({
+      fresh: false,
+      size: "standard",
+    });
   });
 
   it("surfaces a resize failure that is not about the size instead of falling back", async () => {

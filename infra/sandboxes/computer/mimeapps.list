@@ -1,0 +1,6 @@
+[Default Applications]
+x-scheme-handler/http=anviq-browser.desktop
+x-scheme-handler/https=anviq-browser.desktop
+text/html=anviq-browser.desktop
+x-scheme-handler/about=anviq-browser.desktop
+x-scheme-handler/unknown=anviq-browser.desktop

@@ -2,7 +2,7 @@
 
 import type { AuditEvent } from "@anviq/contracts";
 import { deferred, flush } from "@anviq/core/test-async";
-import type { ReactNode } from "react";
+import { i18n } from "@lingui/core";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
@@ -13,16 +13,7 @@ const api = vi.hoisted(() => ({
   recheckSession: vi.fn(),
   organizations: [] as unknown[],
 }));
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({
-    t: (parts: TemplateStringsArray, ...values: unknown[]) =>
-      parts.reduce(
-        (text, part, index) => `${text}${index > 0 ? values[index - 1] : ""}${part}`,
-        "",
-      ),
-  }),
-  Trans: ({ children }: { children: ReactNode }) => children,
-}));
+const uiLocale = Intl.DateTimeFormat().resolvedOptions().locale.startsWith("de") ? "en" : "de";
 vi.mock("../../lib/query/rpc", () => ({
   rpc: { audit: { events: api.events }, organizations: {} },
   selectedSpaceId: () => "space-1",
@@ -96,6 +87,7 @@ function organization(overrides: Record<string, unknown> = {}) {
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  i18n.loadAndActivate({ locale: uiLocale, messages: {} });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   queryClient.clear();
   queryClient.setDefaultOptions({ queries: { retry: false } });
@@ -200,11 +192,13 @@ it("keeps the log off the organization page until Activity log is chosen, and Ba
   await render();
   const body = container.querySelector('[data-testid="organization-settings"]')!;
   expect(body).not.toBeNull();
-  // The body holds Name, Members and Company memory: no options menu, no Delete.
+  // The body holds only Name and Members: no options menu, no Delete.
   expect(container.querySelector('button[aria-label="Organization options"]')).not.toBeNull();
   expect(body.querySelector('button[aria-label="Organization options"]')).toBeNull();
   expect([...body.querySelectorAll("button")].map((each) => each.textContent)).toEqual([
     "Members3",
+    "Models",
+    "Shared logins",
     "Company memory",
   ]);
   expect(container.querySelector('[data-testid="audit-log"]')).toBeNull();
@@ -419,6 +413,7 @@ it.each(["FORBIDDEN", "UNAUTHORIZED"])(
 
 it("falls back to the target id when the label is empty, and keeps Export off until the log has loaded", async () => {
   const first = deferred<unknown>();
+  const entry = event("e1", { targetLabel: "", targetId: "send_email", targetType: "tool" });
   api.events.mockReturnValue(first.promise);
   await open();
   const exportButton = () =>
@@ -426,13 +421,16 @@ it("falls back to the target id when the label is empty, and keeps Export off un
   expect(exportButton().disabled).toBe(true);
   await act(async () =>
     first.resolve({
-      events: [event("e1", { targetLabel: "", targetId: "send_email", targetType: "tool" })],
+      events: [entry],
       nextCursor: null,
     }),
   );
   await vi.waitFor(() => expect(exportButton().disabled).toBe(false));
   const row = container.querySelector('[data-testid="audit-log"] li')!;
   expect(row.textContent).toContain("send_email");
+  const timestamp = row.querySelector("time");
+  expect(timestamp?.getAttribute("datetime")).toBe(entry.createdAt);
+  expect(timestamp?.textContent).toBe(new Date(entry.createdAt).toLocaleString(uiLocale));
 });
 
 it("reads the log again when the window regains focus, so a lost permission shows at once", async () => {

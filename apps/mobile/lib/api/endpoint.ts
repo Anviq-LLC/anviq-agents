@@ -19,7 +19,7 @@ export function normalizeApiBase(input: string): EndpointResult {
   if (result.reason === "empty") return { ok: false, error: t`Enter a server URL` };
   if (result.reason === "protocol") return { ok: false, error: t`Use an http or https URL` };
   if (result.reason === "insecure_public_http") {
-    return { ok: false, error: "Public servers need https://" };
+    return { ok: false, error: publicHttpMessage() };
   }
   return { ok: false, error: t`That doesn’t look like a URL` };
 }
@@ -46,12 +46,16 @@ export function apiBaseWarning(url: string): string | null {
   try {
     const parsed = new URL(url);
     if (parsed.protocol === "http:" && !isPrivateNetworkHost(parsed.hostname)) {
-      return t`Public servers need https://. HTTP only works on your local network.`;
+      return publicHttpMessage();
     }
   } catch {
     return null;
   }
   return null;
+}
+
+function publicHttpMessage() {
+  return t`Public servers need https://. HTTP only works on your local network.`;
 }
 
 export async function probeApiBase(

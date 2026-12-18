@@ -4,9 +4,18 @@ export const JA_MESSAGES: Record<string, string> = {
   "Computer Access…": "コンピュータへのアクセス…",
   "Revoke Local Computer Access": "ローカルコンピュータへのアクセスを取り消す",
   "Change Anviq Agents Server…": "Anviq Agentsサーバを変更…",
+  "Switch Server": "サーバを切り替え",
+  "Open Server in New Window": "サーバーを新しいウィンドウで開く",
+  "Add Server…": "サーバを追加…",
   "Hide {name}": "{name}を非表示",
   "Hide Others": "ほかを非表示",
   "Show All": "すべてを表示",
+  "Quick Ask": "すぐに質問",
+  "Open Anviq Agents": "Anviq Agentsを開く",
+  "Recent Bots": "最近のボット",
+  "{name}, unread": "{name}、未読",
+  "1 unread chat": "未読のチャットが1件",
+  "{count} unread chats": "未読のチャットが{count}件",
   "Quit {name}": "{name}を終了",
   "Quit and Stop Bots": "終了してボットを停止",
   File: "ファイル",
@@ -17,6 +26,7 @@ export const JA_MESSAGES: Record<string, string> = {
   Redo: "やり直す",
   Cut: "カット",
   Copy: "コピー",
+  "Copy Link Address": "リンクアドレスをコピー",
   Paste: "ペースト",
   "Paste and Match Style": "ペーストしてスタイルを合わせる",
   Delete: "削除",
@@ -62,14 +72,22 @@ export const JA_MESSAGES: Record<string, string> = {
   "The update could not be completed. Try again later.":
     "アップデートを完了できませんでした。しばらくしてからもう一度お試しください。",
   "Could not reach the update server.": "アップデートサーバに接続できませんでした。",
+  "Let your voice provider read and control {app} while you talk?":
+    "会話中に音声サービスの提供元が {app} の内容を読み取り、操作することを許可しますか？",
+  "It will receive your audio and window text, and may see images of the whole app window.":
+    "音声とウィンドウ内のテキストが提供元に送信されます。アプリのウィンドウ全体の画像も提供元に表示される場合があります。",
+  "Start live control": "ライブ操作を開始",
   "Allow local computer access?": "ローカルコンピュータへのアクセスを許可しますか？",
   "Allow bots to use this computer?": "ボットにこのコンピュータの使用を許可しますか？",
+  "Let a bot browse through this computer?":
+    "ボットがこのコンピュータを経由してウェブを閲覧することを許可しますか？",
+  "Approved sites": "許可済みのサイト",
   Cancel: "キャンセル",
   Allow: "許可",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":
     "{host}のボットは、あなたのアカウントの権限でコマンドを実行し、ファイルを読み書きし、アプリを起動できます。アクセスは設定で取り消せます。",
-  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access from the app menu.":
-    "このローカルインスタンスのボットは、あなたのアカウントの権限でコマンドを実行し、ファイルを読み書きし、アプリを起動できます。アクセスはアプリのメニューから取り消せます。",
+  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can turn it off in Settings.":
+    "このローカルインスタンスのボットは、あなたのアカウントの権限でコマンドを実行し、ファイルを読み書きし、アプリを起動できます。設定でオフにできます。",
   "Local computer access requires an app-managed local instance.":
     "ローカルコンピュータへのアクセスには、アプリが管理するローカルインスタンスが必要です。",
   "Local server is unavailable": "ローカルサーバを利用できません",
@@ -84,11 +102,13 @@ export const JA_MESSAGES: Record<string, string> = {
   "Set up Anviq Agents": "Anviq Agentsを設定",
   "Quit Anviq Agents": "Anviq Agentsを終了",
   "Welcome to Anviq Agents": "Anviq Agentsへようこそ",
+  "This computer": "このコンピュータ",
   "Server address": "サーバのアドレス",
   Headers: "ヘッダー",
   "Name: value": "名前: 値",
   "Check connection": "接続を確認",
   Continue: "続ける",
+  Retry: "再試行",
   "Connecting…": "接続しています…",
   "Checking…": "確認しています…",
   "Anviq Agents answered at {url}.": "Anviq Agentsが{url}で応答しました。",
@@ -119,8 +139,6 @@ export const JA_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "そのアドレスに接続できませんでした。",
   "A connection attempt is already running.": "接続の試行がすでに進行中です。",
   "Could not open that server. {detail}": "そのサーバを開けませんでした。{detail}",
-  "Could not reconnect to the saved server. {detail}":
-    "保存したサーバに再接続できませんでした。{detail}",
   "The server page did not become ready.": "サーバのページが準備完了になりませんでした。",
   "Page failed to load.": "ページを読み込めませんでした。",
   "Renderer stopped ({reason}).": "レンダラが停止しました（{reason}）。",
@@ -163,6 +181,8 @@ export const JA_MESSAGES: Record<string, string> = {
     "Anviq Agentsのサービスが起動しませんでした。下の出力を確認してから再試行してください。",
   "The stack started but the web app did not answer. Retry, and check the output below.":
     "スタックは起動しましたが、Webアプリが応答しませんでした。再試行して、下の出力を確認してください。",
+  "Check that the desktop stack’s .env file is readable and no larger than 4 MiB, then retry.":
+    "デスクトップアプリのローカルスタックの .env ファイルが読み取り可能で、サイズが 4 MiB 以下であることを確認してから、再試行してください。",
   "Could not prepare the local stack. Retry.":
     "ローカルスタックを準備できませんでした。再試行してください。",
   "Could not stop the local stack. Check that Docker is running, then try again.":
@@ -218,4 +238,36 @@ export const JA_MESSAGES: Record<string, string> = {
   "Restart Anviq Agents": "Anviq Agentsを再起動",
   "Not Now": "今はしない",
   "Restart Anviq Agents to finish setup": "Anviq Agentsを再起動して設定を完了",
+  // Page apps
+  "Keep on Top": "常に手前に表示",
+  "Open in Anviq Agents": "Anviq Agentsで開く",
+  "Uninstall…": "アンインストール…",
+  "Uninstall {name}?": "{name}をアンインストールしますか？",
+  Uninstall: "アンインストール",
+  "Allow {name} to ask its bot?": "{name}にボットへの質問を許可しますか？",
+  "Allow {name} to show notifications?": "{name}に通知の表示を許可しますか？",
+  "{name} was removed.": "{name}は削除されました。",
+  "Move to Trash": "ゴミ箱に入れる",
+  "Can't read this part of the screen.": "画面のこの部分は読み取れません。",
+  "Can't tell which window is on top here.": "ここでどのウインドウが最前面か判断できません。",
+  "Password fields can't be picked.": "パスワード欄は選択できません。",
+  "Picking isn't available on this desktop. Press Enter to ask without picking.":
+    "このデスクトップでは選択できません。選択せずに質問するには Enter キーを押してください。",
+  "Point and Ask": "指して質問",
+  "Region of {app}": "{app} の領域",
+  Screen: "画面",
+  "Screen region": "画面の領域",
+  "This looks like a password or key, so it can't be picked.":
+    "パスワードまたはキーのようなので選択できません。",
+  "This window is private, so it can't be picked.": "このウインドウは非公開のため選択できません。",
+  "To pick a region, allow Anviq Agents in System Settings > Privacy & Security > Screen Recording.":
+    "領域を選択するには、システム設定 > プライバシーとセキュリティ > 画面収録 で Anviq Agents を許可してください。",
+  "To pick, allow Anviq Agents in System Settings > Privacy & Security > Accessibility.":
+    "選択するには、システム設定 > プライバシーとセキュリティ > アクセシビリティ で Anviq Agents を許可してください。",
+  "Turn on accessibility support to pick.":
+    "選択するには、アクセシビリティのサポートをオンにしてください。",
+  "Can’t reach Anviq Agents Cloud": "Anviq Agents Cloudに接続できません",
+  "Can’t reach {host}": "{host}に接続できません",
+  "Reconnecting…": "再接続しています…",
+  "Switch server": "サーバーを切り替え",
 };

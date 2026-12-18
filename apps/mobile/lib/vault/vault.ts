@@ -1,6 +1,5 @@
 import type {
   BotSecretMetadata,
-  CardSummary,
   ContactFields,
   LoginFieldInput,
   VaultKind,
@@ -27,11 +26,11 @@ import {
 import { t } from "@lingui/core/macro";
 
 export type CredentialAuth = NonNullable<BotSecretMetadata["auth"]>;
-export type CredentialType = CredentialAuth["type"];
 export type VaultItem = BotSecretMetadata & { auth: CredentialAuth };
 export type { VaultBots } from "@anviq/core";
+
 /** What a save sends: no name for a new item, which the server names from its title. */
-export type VaultDestination = { name?: string; origin?: string; auth: CredentialAuth };
+type VaultDestination = { name?: string; origin?: string; auth: CredentialAuth };
 
 export function vaultKindLabel(kind: VaultKind): string {
   if (kind === "login") return t`Login`;
@@ -64,7 +63,13 @@ export function vaultItemSubtitle(item: BotSecretMetadata): string {
   return sharedSubtitle(item, {
     apiKey: t`API key`,
     expires: (date) => t`Expires ${date}`,
+    expired: (date) => t`Expired ${date}`,
   });
+}
+
+function searchKey(value: string): string {
+  // Lowercasing can create new composable sequences, so normalize again afterward.
+  return value.normalize("NFC").toLowerCase().normalize("NFC");
 }
 
 /** The items a kind filter and a search keep, in the list's order. */
@@ -73,11 +78,11 @@ export function filterVaultItems(
   kind: VaultKind | "all",
   query: string,
 ): BotSecretMetadata[] {
-  const needle = query.trim().toLowerCase();
+  const needle = searchKey(query.trim());
   return items.filter(
     (item) =>
       (kind === "all" || (item.auth && vaultKind(item.auth.type) === kind)) &&
-      (!needle || `${item.title} ${vaultItemSubtitle(item)}`.toLowerCase().includes(needle)),
+      (!needle || searchKey(`${item.title} ${vaultItemSubtitle(item)}`).includes(needle)),
   );
 }
 
@@ -99,8 +104,6 @@ export function withItem(
     ? list.map((entry) => (entry.name === saved.name ? saved : entry))
     : [...list, saved];
 }
-
-// ---- Editing ----
 
 export type ApiAuthType = "bearer" | "header" | "basic";
 
@@ -235,7 +238,7 @@ export function typedCardBrand(number: string): string | undefined {
  * The value a save sends for a kind, or undefined when the draft has none to send. A saved login,
  * card, key or variable keeps its value until a new one is typed; a contact always sends its fields.
  */
-export function draftValue(kind: VaultKind, draft: VaultDraft): string | undefined {
+function draftValue(kind: VaultKind, draft: VaultDraft): string | undefined {
   if (kind === "login") {
     const fields = draft.fields.map(({ label, value, hidden }) => ({ label, value, hidden }));
     return LoginSecretValue.safeParse({ fields }).success
@@ -324,9 +327,4 @@ export function billingChoices(items: readonly BotSecretMetadata[]) {
   return items
     .filter((item) => item.auth?.type === "contact")
     .map((item) => ({ key: item.name, label: item.title }));
-}
-
-/** The rows a saved card's detail shows from its summary. */
-export function cardRows(card: CardSummary) {
-  return { number: `•••• ${card.last4}`, expires: cardExpiry(card) };
 }

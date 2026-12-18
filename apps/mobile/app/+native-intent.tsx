@@ -4,7 +4,12 @@ import {
 } from "@anviq/contracts";
 import { isMobileServerLinkScreen, mobileServerLinkRoute } from "../lib/api/server-link";
 import { receiveIncomingShare } from "../lib/composer/incoming-share";
-import { closeSettingsSheet, isSettingsLink, linkScreen } from "../lib/settings/settings-sheet";
+import {
+  closeSettingsSheet,
+  isSettingsLink,
+  linkScreen,
+  stripSettingsReturn,
+} from "../lib/settings/settings-sheet";
 
 const browserCallbacks = new Set(
   [MOBILE_MCP_OAUTH_CALLBACK_URL, MOBILE_MEETING_CALENDAR_CALLBACK_URL].map(linkScreen),
@@ -24,5 +29,5 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
     return mobileServerLinkRoute(path);
   }
   if (!isSettingsLink(path)) closeSettingsSheet();
-  return isShare ? "/share" : path;
+  return isShare ? "/share" : stripSettingsReturn(path);
 }
