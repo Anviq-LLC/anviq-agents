@@ -1,4 +1,9 @@
-import type { AnviqDesktop, UserDeviceList } from "@anviq/contracts";
+import type {
+  AnviqDesktop,
+  DeviceAccessPermissions,
+  DevicePermissionPatch,
+  UserDeviceList,
+} from "@anviq/contracts";
 import { secureHttpOrigin } from "@anviq/contracts/network-host";
 import { Button, toast } from "@anviq/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -12,13 +17,27 @@ import { errorText } from "../../lib/query/user-error";
 import { Notice } from "../Notice";
 import { SettingsGroup, SettingsRow, SettingsSwitchRow } from "../settings/SettingsRows";
 
-type ThisComputer = { allowed: boolean; setAllowed: (allowed: boolean) => Promise<unknown> };
+type ThisComputer = {
+  allowed: boolean;
+  setAllowed: (allowed: boolean) => Promise<unknown>;
+  permissions?: DeviceAccessPermissions;
+  setPermissions?: (patch: DevicePermissionPatch) => Promise<unknown>;
+  pickFolder?: () => Promise<unknown>;
+};
 
 /** A remote server pairs this computer; the app-managed local stack runs bots on it directly. */
 async function thisComputerAccess(desktop: AnviqDesktop | undefined): Promise<ThisComputer | null> {
   const device = desktop?.device;
   const paired = await device?.state().catch(() => null);
-  if (device && paired) return { allowed: paired.allowed, setAllowed: device.setAllowed };
+  if (device && paired) {
+    return {
+      allowed: paired.allowed,
+      setAllowed: device.setAllowed,
+      permissions: paired.permissions,
+      setPermissions: device.setPermissions,
+      pickFolder: device.pickFolder,
+    };
+  }
   const computer = desktop?.computer;
   if (!computer?.managesHostChoice) return null;
   const me = await rpc.me();
@@ -112,18 +131,113 @@ export function ComputerDeviceSettings() {
           <Trans>Plain HTTP does not pair this computer. Use HTTPS, or a loopback server.</Trans>
         </p>
       ) : thisComputer ? (
-        <SettingsSwitchRow
-          label={<Trans>Let bots use this computer</Trans>}
-          data-testid="this-computer-toggle"
-          checked={thisComputer.allowed}
-          disabled={pending}
-          onCheckedChange={(allowed) =>
-            change.run({
-              action: () => thisComputer.setAllowed(allowed),
-              failure: t`Could not change`,
-            })
-          }
-        />
+        <>
+          <SettingsSwitchRow
+            label={<Trans>Let bots use this computer</Trans>}
+            data-testid="this-computer-toggle"
+            checked={thisComputer.allowed}
+            disabled={pending}
+            onCheckedChange={(allowed) =>
+              change.run({
+                action: () => thisComputer.setAllowed(allowed),
+                failure: t`Could not change`,
+              })
+            }
+          />
+          {thisComputer.allowed && thisComputer.permissions && thisComputer.setPermissions ? (
+            <>
+              <SettingsSwitchRow
+                label={<Trans>Terminal & files</Trans>}
+                data-testid="this-computer-shell-toggle"
+                checked={thisComputer.permissions.shell}
+                disabled={pending}
+                onCheckedChange={(shell) =>
+                  change.run({
+                    action: () => thisComputer.setPermissions!({ shell }),
+                    failure: t`Could not change`,
+                  })
+                }
+              />
+              {thisComputer.permissions.shell && thisComputer.pickFolder ? (
+                <SettingsRow
+                  label={
+                    <div className="min-w-0">
+                      <p className="text-body font-normal text-foreground">
+                        <Trans>Allowed folder</Trans>
+                      </p>
+                      <p
+                        className="mt-0.5 truncate font-mono text-body-sm text-muted-foreground"
+                        data-testid="this-computer-allowed-folder"
+                      >
+                        {thisComputer.permissions.allowedFolder ?? <Trans>Home folder</Trans>}
+                      </p>
+                    </div>
+                  }
+                  control={
+                    <div className="flex items-center gap-2">
+                      {thisComputer.permissions.allowedFolder ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          data-testid="this-computer-reset-folder"
+                          disabled={pending}
+                          onClick={() =>
+                            change.run({
+                              action: () => thisComputer.setPermissions!({ resetFolder: true }),
+                              failure: t`Could not change`,
+                            })
+                          }
+                        >
+                          <Trans>Reset</Trans>
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="this-computer-pick-folder"
+                        disabled={pending}
+                        onClick={() =>
+                          change.run({
+                            action: () => thisComputer.pickFolder!(),
+                            failure: t`Could not change`,
+                          })
+                        }
+                      >
+                        <Trans>Choose</Trans>
+                      </Button>
+                    </div>
+                  }
+                />
+              ) : null}
+              <SettingsSwitchRow
+                label={<Trans>See screen</Trans>}
+                data-testid="this-computer-screen-toggle"
+                checked={thisComputer.permissions.screen}
+                disabled={pending}
+                onCheckedChange={(screen) =>
+                  change.run({
+                    action: () => thisComputer.setPermissions!({ screen }),
+                    failure: t`Could not change`,
+                  })
+                }
+              />
+              <SettingsSwitchRow
+                label={<Trans>Control mouse & keyboard</Trans>}
+                data-testid="this-computer-control-toggle"
+                checked={thisComputer.permissions.control}
+                disabled={pending}
+                onCheckedChange={(control) =>
+                  change.run({
+                    action: () => thisComputer.setPermissions!({ control }),
+                    failure: t`Could not change`,
+                  })
+                }
+              />
+            </>
+          ) : null}
+        </>
       ) : null}
       {devicesFailed ? (
         <div className="px-4 py-3">

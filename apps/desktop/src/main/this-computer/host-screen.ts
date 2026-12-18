@@ -8,6 +8,7 @@ import type { AgentDesktopHostScreenOptions } from "@anviq/adapters/agent-deskto
 import {
   agentDesktopCli,
   createAgentDesktopHostScreen,
+  createWin32PhysicalInput,
 } from "@anviq/adapters/agent-desktop-host-screen";
 import type { CuaHostScreenOptions } from "@anviq/adapters/cua-host-screen";
 import { createCuaHostScreen, cuaDriverConnector } from "@anviq/adapters/cua-host-screen";
@@ -186,6 +187,7 @@ export function createDesktopHostScreen(options: {
   liveTarget?: (grant: string) => { appId: string; pid: number; signal: AbortSignal } | undefined;
   watch?: CuaHostScreenOptions["watch"];
   fitImage?: AgentDesktopHostScreenOptions["fitImage"];
+  captureFallback?: AgentDesktopHostScreenOptions["captureFallback"];
 }): HostScreen | undefined {
   let screen: HostScreen;
   if (options.platform === "darwin")
@@ -201,6 +203,8 @@ export function createDesktopHostScreen(options: {
       run: agentDesktopCli({ command: options.driver, home: options.home }),
       selfPid: process.pid,
       fitImage: options.fitImage,
+      physicalInput: createWin32PhysicalInput({ selfPid: process.pid }),
+      captureFallback: options.captureFallback,
     });
   else return undefined;
   const unlocked = () => {

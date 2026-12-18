@@ -37,13 +37,44 @@ export function registerUserDeviceIpc() {
     sentFrom("app", event) ? remoteServerOrigin() : null;
   const deviceState = async (origin: string | null): Promise<AnviqDesktopDevice | null> => {
     const state = origin === null ? null : desktop.userDevices?.state(origin);
-    return state ? { ...state, name: await deviceName() } : null;
+    if (!state || origin === null) return null;
+    const permissions = desktop.userDevices?.permissions(origin) ?? undefined;
+    return { ...state, name: await deviceName(), ...(permissions ? { permissions } : {}) };
   };
   handleIpc("desktop.device.state", (event) => deviceState(remoteDeviceOrigin(event)));
   handleIpc("desktop.device.setAllowed", async (event, allowed) => {
     const origin = remoteDeviceOrigin(event);
     if (origin === null || typeof allowed !== "boolean") return null;
     await desktop.userDevices?.setAllowed(origin, allowed);
+    return deviceState(remoteDeviceOrigin(event));
+  });
+  handleIpc("desktop.device.setPermissions", async (event, rawPatch) => {
+    const origin = remoteDeviceOrigin(event);
+    if (origin === null || !rawPatch || typeof rawPatch !== "object") return null;
+    const raw = rawPatch as Record<string, unknown>;
+    const patch = {
+      ...(typeof raw.shell === "boolean" ? { shell: raw.shell } : {}),
+      ...(typeof raw.screen === "boolean" ? { screen: raw.screen } : {}),
+      ...(typeof raw.control === "boolean" ? { control: raw.control } : {}),
+      ...(raw.resetFolder === true ? { resetFolder: true } : {}),
+    };
+    await desktop.userDevices?.setPermissions(origin, patch);
+    return deviceState(remoteDeviceOrigin(event));
+  });
+  handleIpc("desktop.device.pickFolder", async (event) => {
+    const origin = remoteDeviceOrigin(event);
+    if (origin === null) return null;
+    const win =
+      desktop.mainWindow !== null && !desktop.mainWindow.isDestroyed() ? desktop.mainWindow : null;
+    const options: Electron.OpenDialogOptions = {
+      properties: ["openDirectory", "createDirectory"],
+    };
+    const picked = await (win
+      ? dialog.showOpenDialog(win, options)
+      : dialog.showOpenDialog(options));
+    if (!picked.canceled && picked.filePaths[0] && remoteDeviceOrigin(event) === origin) {
+      await desktop.userDevices?.setAllowedFolder(origin, picked.filePaths[0]);
+    }
     return deviceState(remoteDeviceOrigin(event));
   });
   handleIpc("desktop.device.setBrowserEgress", async (event, botId, hosts) => {

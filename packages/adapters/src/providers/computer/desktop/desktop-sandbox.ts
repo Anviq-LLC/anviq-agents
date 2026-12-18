@@ -48,6 +48,7 @@ import {
   isTaggedCacheDirectory,
   shouldSkipPortableWorkspaceFile,
 } from "../../../storage/workspace-save-policy.js";
+import { directCommandArgv } from "./desktop-command-argv.js";
 import type { NativeProcessTree } from "./desktop-process-tree.js";
 import { spawnOwnedCommand } from "./desktop-process-tree.js";
 import type { Win32FileHandle } from "./desktop-sandbox-win32-path.js";
@@ -166,7 +167,11 @@ export class DesktopSandboxProvider implements SandboxProvider {
   }
 
   constructor(
-    private readonly opts: { root?: string; hostRoots?: string[]; maxFileBytes?: number } = {},
+    private readonly opts: {
+      root?: string;
+      hostRoots?: string[] | (() => string[]);
+      maxFileBytes?: number;
+    } = {},
   ) {}
 
   describe() {
@@ -497,7 +502,11 @@ export class DesktopSandboxProvider implements SandboxProvider {
   }
 
   private allowedRoots(home: string) {
-    return [home, ...(this.opts.hostRoots ?? [])];
+    const extra =
+      typeof this.opts.hostRoots === "function"
+        ? this.opts.hostRoots()
+        : (this.opts.hostRoots ?? []);
+    return [home, ...extra];
   }
 }
 
@@ -889,20 +898,6 @@ async function* walkDesktopWorkspace(
 function resolveExecuteCwd(requestCwd: string | undefined, home: string) {
   if (!requestCwd || requestCwd === "/home/anviq" || requestCwd === "/home/user") return home;
   return path.resolve(home, requestCwd);
-}
-
-/** Batch files require cmd.exe and cannot be executed directly. */
-const WINDOWS_SHELL_SCRIPT = /\.(?:bat|cmd)$/i;
-
-/**
- * Argv for `spawn` with `shell: false`. Punctuation in paths and arguments is literal.
- */
-function directCommandArgv(argv: readonly string[]): string[] | undefined {
-  if (!Array.isArray(argv) || argv.length === 0) return undefined;
-  if (argv.some((arg) => typeof arg !== "string" || arg.includes("\0"))) return undefined;
-  const command = argv[0];
-  if (!command || WINDOWS_SHELL_SCRIPT.test(command)) return undefined;
-  return [...argv];
 }
 
 async function* streamLocalCommand(

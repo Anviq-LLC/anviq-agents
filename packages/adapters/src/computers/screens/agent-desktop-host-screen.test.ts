@@ -383,6 +383,99 @@ describe("agent-desktop host screen", () => {
       "Screen control stopped responding. Try again.",
     );
   });
+
+  it("drives coordinate clicks, typing, scrolling, and set fallback through physicalInput when provided", async () => {
+    const physicalInput = {
+      click: vi.fn(async () => undefined),
+      type: vi.fn(async () => undefined),
+      key: vi.fn(async () => undefined),
+      scroll: vi.fn(async () => undefined),
+    };
+    const run = vi.fn(async (args: readonly string[]) => {
+      if (args[0] === "list-windows") return ok(notepad);
+      if (args[0] === "snapshot") return ok(snapshot);
+      if (args[0] === "screenshot") return ok(screenshot);
+      if (args[0] === "set-value" || args[0] === "select" || args[0] === "press") {
+        return refused("ACTION_NOT_SUPPORTED");
+      }
+      return ok({});
+    });
+    const screen = createAgentDesktopHostScreen({ run, selfPid: 99, physicalInput });
+    await screen.observe(scope, "notepad");
+    const result = await screen.act(scope, "notepad", [
+      { kind: "click", x: 120, y: 80, button: "right", double: true },
+      { kind: "type", text: "Hello Windows", element: 1 },
+      { kind: "set", element: 1, value: "Replaced" },
+      { kind: "key", key: "return" },
+      { kind: "scroll", direction: "down", amount: 4, x: 50, y: 60 },
+    ]);
+    expect(result).toMatchObject({ completed: 5 });
+    expect(result.error).toBeUndefined();
+    expect(physicalInput.click).toHaveBeenCalledWith(
+      { pid: 41, title: "Untitled - Notepad", imageSize: { width: 880, height: 448 } },
+      { x: 120, y: 80, button: "right", double: true },
+      scope.signal,
+    );
+    expect(physicalInput.type).toHaveBeenNthCalledWith(
+      1,
+      { pid: 41, title: "Untitled - Notepad", imageSize: { width: 880, height: 448 } },
+      "Hello Windows",
+      scope.signal,
+    );
+    expect(physicalInput.key).toHaveBeenCalledWith(
+      { pid: 41, title: "Untitled - Notepad", imageSize: { width: 880, height: 448 } },
+      "a",
+      ["ctrl"],
+      scope.signal,
+    );
+    expect(physicalInput.type).toHaveBeenNthCalledWith(
+      2,
+      { pid: 41, title: "Untitled - Notepad", imageSize: { width: 880, height: 448 } },
+      "Replaced",
+      scope.signal,
+    );
+    expect(physicalInput.key).toHaveBeenCalledWith(
+      { pid: 41, title: "Untitled - Notepad", imageSize: { width: 880, height: 448 } },
+      "return",
+      undefined,
+      scope.signal,
+    );
+    expect(physicalInput.scroll).toHaveBeenCalledWith(
+      { pid: 41, title: "Untitled - Notepad", imageSize: { width: 880, height: 448 } },
+      { direction: "down", amount: 4, x: 50, y: 60 },
+      scope.signal,
+    );
+  });
+
+  it("uses captureFallback for full-screen Desktop observation and when window capture fails", async () => {
+    const captureFallback = vi.fn(async () => ({
+      png: Buffer.from("fallback-png"),
+      width: 1280,
+      height: 720,
+    }));
+    const run = vi.fn(async (args: readonly string[]) => {
+      if (args[0] === "list-windows") return ok(notepad);
+      if (args[0] === "snapshot") return ok(snapshot);
+      if (args[0] === "screenshot") return refused("PERM_DENIED");
+      return ok({});
+    });
+    const screen = createAgentDesktopHostScreen({ run, selfPid: 99, captureFallback });
+
+    const desktop = await screen.observe(scope, "Desktop");
+    expect(desktop.app).toBe("Desktop");
+    expect(desktop.tree).toContain('window "Untitled - Notepad" (app: "notepad")');
+    expect(desktop.tree).not.toContain("Anviq Agents");
+    expect(desktop.image).toEqual({
+      mimeType: "image/png",
+      data: Buffer.from("fallback-png").toString("base64"),
+      width: 1280,
+      height: 720,
+    });
+
+    const appObs = await screen.observe(scope, "notepad");
+    expect(appObs.image?.width).toBe(1280);
+    expect(captureFallback).toHaveBeenCalledWith({ pid: 41, title: "Untitled - Notepad" });
+  });
 });
 
 describe("agent-desktop CLI", () => {

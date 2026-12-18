@@ -31,7 +31,7 @@ export function confirmRemoteComputerAccess(host: string) {
   }
   return confirmComputerAccess(
     t(
-      "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.",
+      "Bots on {host} can run commands, read and change files, and see apps on this computer. You can choose allowed folders, screen viewing, and mouse & keyboard control in Settings.",
       { host },
     ),
   );

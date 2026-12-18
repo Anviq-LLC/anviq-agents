@@ -113,6 +113,7 @@ import type { ServerBundle } from "./this-computer/mac-runtime.js";
 import { nativeStackEligible, readServerBundle } from "./this-computer/mac-runtime.js";
 import { NativeStackController, prefetchForUpdate } from "./this-computer/native-stack.js";
 import { registerPhoneAccessIpc } from "./this-computer/phone-access.js";
+import { captureFallback } from "./this-computer/screen-capture.js";
 import { stackAddressVerifier } from "./this-computer/stack-identity-request.js";
 import {
   StackStopMenuAvailability,
@@ -689,6 +690,7 @@ app.whenReady().then(async () => {
       );
       return { png: fitted.toPNG(), ...fitted.getSize() };
     },
+    captureFallback,
   });
   hostScreen = createScreen(path.join(userDataDir, "screen-driver", "home"));
   windowDevices = createWindowDevices({

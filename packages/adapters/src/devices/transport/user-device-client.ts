@@ -1,4 +1,4 @@
-import type { BrowserEgressConsentProof } from "@anviq/contracts";
+import type { BrowserEgressConsentProof, DeviceAccessPermissions } from "@anviq/contracts";
 import { BROWSER_EGRESS_DESKTOP_PATH, USER_DEVICE_CONNECT_PATH } from "@anviq/contracts";
 import { secureHttpOrigin } from "@anviq/contracts/network-host";
 import { bestEffort } from "@anviq/logging";
@@ -45,6 +45,8 @@ export interface UserDeviceClientOptions {
   root: string;
   /** Drives this computer's apps. Dedicated to this client and closed with it. */
   screen?: HostScreen;
+  /** Current local capability permissions enforced before every request. */
+  permissions?: () => DeviceAccessPermissions;
   /** The server revoked the device or rejected its token. The client has already stopped. */
   onRevoked: (reason?: UserDeviceRevokeReason) => void;
   /** Whether this computer lets the server's bots run anything. Asked before every request. */
@@ -78,6 +80,7 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
   const runner = createHostComputerRunner({
     root: options.root,
     screen: options.screen,
+    permissions: options.permissions,
     async browserEgressStatus({ botId, approvedHosts, consent }) {
       const grant = await options.browserEgress?.(botId, approvedHosts, consent);
       return grant && !grant.signal.aborted ? [...grant.hosts] : null;

@@ -29,6 +29,7 @@ import {
   HOST_COMPUTER_TRANSFER_MAX_FILE_BYTES,
   hostComputerDeadlineMs,
 } from "./host-computer-protocol.js";
+import { createHostComputerRunner } from "./host-computer-runner.js";
 import { HostComputerSandbox } from "./host-computer-sandbox.js";
 import { startHostComputerServer } from "./host-computer-server.js";
 import { nativeShellCommandArgv } from "./native-shell.js";
@@ -573,5 +574,122 @@ describe("host computer transfer limit", () => {
     expect(limit).toBe(HOST_COMPUTER_TRANSFER_MAX_FILE_BYTES);
     expect(limit).toBeLessThanOrEqual(HOST_COMPUTER_MAX_FILE_BYTES);
     expect(Math.ceil((limit ?? 0) / 3) * 4).toBeLessThanOrEqual(HOST_COMPUTER_MAX_BYTES);
+  });
+});
+
+describe("host computer local permission enforcement", () => {
+  let root: string;
+  let allowedFolder: string;
+  let outsideFolder: string;
+
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(path.join(tmpdir(), "anviq-perms-root-")));
+    allowedFolder = await realpath(await mkdtemp(path.join(tmpdir(), "anviq-perms-allowed-")));
+    outsideFolder = await realpath(await mkdtemp(path.join(tmpdir(), "anviq-perms-outside-")));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true, maxRetries: 10 });
+    await rm(allowedFolder, { recursive: true, force: true, maxRetries: 10 });
+    await rm(outsideFolder, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  async function runOne(
+    runner: ReturnType<typeof createHostComputerRunner>,
+    request: unknown,
+  ): Promise<unknown[]> {
+    const frames: unknown[] = [];
+    const call = runner.begin()!;
+    try {
+      await call.run(request, {
+        open() {},
+        write(frame) {
+          frames.push(frame);
+        },
+      });
+    } finally {
+      call.end();
+    }
+    return frames;
+  }
+
+  it("enforces shell, screen, control, and allowedFolder locally", async () => {
+    const perms = {
+      shell: false,
+      screen: false,
+      control: false,
+      allowedFolder: null as string | null,
+    };
+    const observe = vi.fn(async () => ({ app: "Notepad", tree: "- window" }));
+    const act = vi.fn(async () => ({ completed: 1 }));
+    const runner = createHostComputerRunner({
+      root,
+      screen: { observe, act, close: async () => undefined },
+      permissions: () => ({ ...perms }),
+    });
+    runner.setEnabled(true);
+
+    // Shell disabled -> refused.
+    expect(await runOne(runner, { method: "provision", botId: "b1" })).toContainEqual({
+      error: "Terminal and file access is turned off in this computer's settings.",
+    });
+
+    // Screen disabled -> observe & act both refused.
+    expect(
+      await runOne(runner, { method: "screenObserve", botId: "b1", app: "Notepad" }),
+    ).toContainEqual({ error: "Screen viewing is turned off in this computer's settings." });
+    expect(
+      await runOne(runner, {
+        method: "screenAct",
+        botId: "b1",
+        app: "Notepad",
+        actions: [{ kind: "click", element: 1 }],
+      }),
+    ).toContainEqual({ error: "Screen viewing is turned off in this computer's settings." });
+
+    // Screen on, control off -> observe works, act is refused.
+    perms.screen = true;
+    expect(
+      await runOne(runner, { method: "screenObserve", botId: "b1", app: "Notepad" }),
+    ).toContainEqual({ value: { app: "Notepad", tree: "- window" } });
+    expect(
+      await runOne(runner, {
+        method: "screenAct",
+        botId: "b1",
+        app: "Notepad",
+        actions: [{ kind: "click", element: 1 }],
+      }),
+    ).toContainEqual({
+      error: "Mouse and keyboard control is turned off in this computer's settings.",
+    });
+
+    // Control on -> act works.
+    perms.control = true;
+    expect(
+      await runOne(runner, {
+        method: "screenAct",
+        botId: "b1",
+        app: "Notepad",
+        actions: [{ kind: "click", element: 1 }],
+      }),
+    ).toContainEqual({ value: { completed: 1 } });
+
+    // Allowed folder scopes environment.home and rejects outside cwd.
+    perms.shell = true;
+    perms.allowedFolder = allowedFolder;
+    expect(await runOne(runner, { method: "environment", botId: "b1" })).toContainEqual({
+      value: expect.objectContaining({ home: allowedFolder }),
+    });
+    await runOne(runner, { method: "provision", botId: "b1" });
+    expect(
+      await runOne(runner, {
+        method: "execute",
+        botId: "b1",
+        command: { argv: [process.execPath, "-e", "console.log('hi')"], cwd: outsideFolder },
+      }),
+    ).toContainEqual({
+      error: "Command directory is outside the folder allowed in this computer's settings.",
+    });
+    runner.close();
   });
 });

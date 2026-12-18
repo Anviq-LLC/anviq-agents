@@ -40,6 +40,7 @@ import {
 } from "../../components/computers/ComputersUnavailableHint";
 import { AccountDataSettings } from "../../components/settings/AccountDataSettings";
 import { ApiKeysSettings } from "../../components/settings/ApiKeysSettings";
+import { DesktopServerSettings } from "../../components/settings/DesktopServerSettings";
 import { McpClientsSettings } from "../../components/settings/McpClientsSettings";
 import { MobileServerLinkSettings } from "../../components/settings/MobileServerLinkSettings";
 import {
@@ -456,6 +457,7 @@ export function GeneralSettingsPanels({
       <PointAskSettings />
 
       <TrustedLinkSitesSettings />
+      <DesktopServerSettings />
       <MobileServerLinkSettings />
 
       {showPassword || canLinkSso || passkeysSupported || unlinkedProviders.length > 0 ? (

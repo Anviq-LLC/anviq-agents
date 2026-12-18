@@ -356,3 +356,103 @@ it("never marks an offline computer as bound", async () => {
   expect(host.textContent).toContain("Desk PCOffline");
   expect(host.textContent).not.toContain("Bound to bots");
 });
+
+it("reveals granular capability controls when allowed and saves changes through the desktop bridge", async () => {
+  vi.mocked(listUserDevices).mockResolvedValue(listed([laptop]));
+  const state = {
+    deviceId: "d1",
+    name: "Laptop",
+    allowed: false,
+    permissions: {
+      shell: true,
+      screen: true,
+      control: false,
+      allowedFolder: null as string | null,
+    },
+  };
+  const device = {
+    state: vi.fn(async () => ({ ...state, permissions: { ...state.permissions } })),
+    setAllowed: vi.fn(async (allowed: boolean) => {
+      state.allowed = allowed;
+      return state;
+    }),
+    setPermissions: vi.fn(
+      async (patch: {
+        shell?: boolean;
+        screen?: boolean;
+        control?: boolean;
+        resetFolder?: boolean;
+      }) => {
+        if (typeof patch.shell === "boolean") state.permissions.shell = patch.shell;
+        if (typeof patch.screen === "boolean") {
+          state.permissions.screen = patch.screen;
+          if (!patch.screen) state.permissions.control = false;
+        }
+        if (typeof patch.control === "boolean") {
+          state.permissions.control = patch.control;
+          if (patch.control) state.permissions.screen = true;
+        }
+        if (patch.resetFolder) state.permissions.allowedFolder = null;
+        return state;
+      },
+    ),
+    pickFolder: vi.fn(async () => {
+      state.permissions.allowedFolder = "C:\\Users\\example\\Projects";
+      return state;
+    }),
+  };
+  desktopWith(device);
+  await renderSettings();
+
+  // Hidden while computer access is off.
+  expect(host.querySelector('[data-testid="this-computer-shell-toggle"]')).toBeNull();
+  expect(host.querySelector('[data-testid="this-computer-control-toggle"]')).toBeNull();
+
+  // Turn access on -> granular toggles appear.
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('[data-testid="this-computer-toggle"]')!.click(),
+  );
+  expect(
+    host.querySelector<HTMLInputElement>('[data-testid="this-computer-shell-toggle"]')?.checked,
+  ).toBe(true);
+  expect(
+    host.querySelector<HTMLInputElement>('[data-testid="this-computer-screen-toggle"]')?.checked,
+  ).toBe(true);
+  expect(
+    host.querySelector<HTMLInputElement>('[data-testid="this-computer-control-toggle"]')?.checked,
+  ).toBe(false);
+  expect(host.querySelector('[data-testid="this-computer-allowed-folder"]')?.textContent).toBe(
+    "Home folder",
+  );
+
+  // Enable mouse & keyboard control.
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('[data-testid="this-computer-control-toggle"]')!.click(),
+  );
+  expect(device.setPermissions).toHaveBeenCalledWith({ control: true });
+  expect(
+    host.querySelector<HTMLInputElement>('[data-testid="this-computer-control-toggle"]')?.checked,
+  ).toBe(true);
+
+  // Pick a folder and then reset it.
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="this-computer-pick-folder"]')!.click(),
+  );
+  expect(device.pickFolder).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('[data-testid="this-computer-allowed-folder"]')?.textContent).toBe(
+    "C:\\Users\\example\\Projects",
+  );
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="this-computer-reset-folder"]')!.click(),
+  );
+  expect(device.setPermissions).toHaveBeenCalledWith({ resetFolder: true });
+  expect(host.querySelector('[data-testid="this-computer-allowed-folder"]')?.textContent).toBe(
+    "Home folder",
+  );
+
+  // Turning shell off hides the allowed folder row.
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('[data-testid="this-computer-shell-toggle"]')!.click(),
+  );
+  expect(host.querySelector('[data-testid="this-computer-allowed-folder"]')).toBeNull();
+});
