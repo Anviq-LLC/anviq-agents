@@ -64,7 +64,7 @@ export function MemoryNotePanel({
     <div className="space-y-2 pb-2">
       {newer ? (
         <div role="alert" className="space-y-2 rounded-lg border border-border p-2.5">
-          <p className="text-body-sm text-destructive">
+          <p className="text-body-sm font-medium">
             <Trans>This note changed while you were editing.</Trans>
           </p>
           <MemoryDiff before={newer.content} after={draft} />

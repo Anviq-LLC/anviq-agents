@@ -3,7 +3,7 @@ import { LIVE_VOICE_PATH } from "@anviq/contracts";
 const DEFAULT_RATE = 24_000;
 const QUEUE_BYTES = DEFAULT_RATE * 2;
 
-export interface LiveCallPatch {
+interface LiveCallPatch {
   phase?: "listening" | "speaking";
   caption?: string;
   heard?: string;
@@ -160,7 +160,7 @@ export function openLiveCall(input: {
       }
       return;
     }
-    socket.send(pcm);
+    socket.send(pcm as Uint8Array<ArrayBuffer>);
   };
 
   capture.onPcm = sendPcm;
@@ -204,7 +204,7 @@ export function openLiveCall(input: {
           ready = true;
           capture.setRate(sampleRate);
           playback.setRate(sampleRate);
-          for (const chunk of queued) ws.send(chunk);
+          for (const chunk of queued) ws.send(chunk as Uint8Array<ArrayBuffer>);
           queued.length = 0;
           queuedBytes = 0;
           return;

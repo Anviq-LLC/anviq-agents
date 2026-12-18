@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CartesiaVoiceProvider } from "../providers/voice/cartesia/cartesia-voice.js";
 import { ElevenLabsVoiceProvider } from "../providers/voice/elevenlabs/elevenlabs-voice.js";
 import { FishAudioVoiceProvider } from "../providers/voice/fish-audio/fish-audio-voice.js";
+import { GoogleVoiceProvider } from "../providers/voice/google/google-voice.js";
 import type { SayRunner } from "../providers/voice/macos/macos-voice.js";
 import { MacOsVoiceProvider } from "../providers/voice/macos/macos-voice.js";
 import { OpenAIVoiceProvider } from "../providers/voice/openai/openai-voice.js";
@@ -12,6 +13,7 @@ import {
   OpenAiCompatibleVoiceProvider,
   serializeOpenAiCompatibleVoiceSecret,
 } from "../providers/voice/openai-compatible/openai-compatible-voice.js";
+import { OpenRouterVoiceProvider } from "../providers/voice/openrouter/openrouter-voice.js";
 import {
   SCRIPTED_TRANSCRIPT,
   ScriptedVoiceProvider,
@@ -151,6 +153,44 @@ const fixtures: Record<VoiceProviderId, VoiceConformanceFixture> = {
       },
     },
   },
+  google: {
+    provider: () => new GoogleVoiceProvider(),
+    apiKey: TEST_KEY,
+    auth: { "x-goog-api-key": TEST_KEY },
+    routes: {
+      "GET https://generativelanguage.googleapis.com/v1beta/models": () =>
+        Response.json({ models: [] }),
+      "POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-tts-preview:generateContent":
+        {
+          answer: () =>
+            Response.json({
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        inlineData: {
+                          mimeType: "audio/pcm;rate=24000",
+                          data: Buffer.from([0, 0, 1, 0]).toString("base64"),
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+          json: ["contents", "generationConfig"],
+        },
+      "POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent":
+        {
+          answer: () =>
+            Response.json({
+              candidates: [{ content: { parts: [{ text: TRANSCRIPT }] } }],
+            }),
+          json: ["contents"],
+        },
+    },
+  },
   cartesia: {
     provider: () => new CartesiaVoiceProvider(),
     apiKey: TEST_KEY,
@@ -189,6 +229,29 @@ const fixtures: Record<VoiceProviderId, VoiceConformanceFixture> = {
         Response.json({ voices: [{ voice_id: "voice-1", name: "Eve" }] }),
       "POST https://api.x.ai/v1/tts": { answer: audio, json: ["text", "voice_id"] },
       "POST https://api.x.ai/v1/stt": { answer: transcript, form: ["file"] },
+    },
+  },
+  openrouter: {
+    provider: () => new OpenRouterVoiceProvider(),
+    apiKey: TEST_KEY,
+    auth: bearer,
+    routes: {
+      "GET https://openrouter.ai/api/v1/key": () => Response.json({ data: {} }),
+      "GET https://openrouter.ai/api/v1/models": {
+        answer: () =>
+          Response.json({
+            data: [{ id: "mistralai/voxtral-mini-tts-2603", supported_voices: ["en_paul"] }],
+          }),
+        query: ["output_modalities"],
+      },
+      "POST https://openrouter.ai/api/v1/audio/speech": {
+        answer: audio,
+        json: ["model", "voice", "input", "response_format"],
+      },
+      "POST https://openrouter.ai/api/v1/audio/transcriptions": {
+        answer: transcript,
+        form: ["model", "file"],
+      },
     },
   },
   "openai-compatible": {

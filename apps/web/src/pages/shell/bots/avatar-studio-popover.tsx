@@ -1,38 +1,42 @@
 import type { BotAvatarSet } from "@anviq/contracts";
-import { resolveBotAvatarSet } from "@anviq/contracts";
+import { parseWardrobe } from "@anviq/contracts";
 import {
   botLookState,
   botLookWithColor,
   botLookWithShape,
   SHIPPED_BOT_AVATAR_SHAPE_KEYS,
 } from "@anviq/core";
+import { wardrobeChoices } from "@anviq/core/illustrated-avatar";
+import { avatarLabel, wardrobeSummaryLabel } from "@anviq/i18n/avatar-label";
 import {
   BOT_COLORS,
   BotAvatar,
-  BotShapePreview,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Disclosure,
   defaultBotAvatarValue,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@anviq/ui-web";
+import { BotShapePreview } from "@anviq/ui-web/components/ui/bot-shape-preview";
 import { Button } from "@anviq/ui-web/components/ui/button";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { Check, Pencil, Upload, X } from "lucide-react";
+import { Check, Pencil, Sparkles, Upload, X } from "lucide-react";
 import type { ClipboardEvent, DragEvent } from "react";
 import { useRef, useState } from "react";
+import { AvatarPackPicker, CustomAvatarAction } from "./avatar-pack-picker";
 
 /**
  * The shape grid and color row for a bot's look. With `organicIdentities`, the grid also offers
- * the organic body each identity draws (for a bot that has no id yet); without them, "Default"
- * restores the bot's own organic body.
+ * the organic body each identity draws (for a bot that has no id yet); without them, the first
+ * cell restores the bot's own organic body.
  */
 export function BotLookPicker({
   value,
@@ -40,12 +44,14 @@ export function BotLookPicker({
   organicIdentities,
   avatarSet = "organic",
   onAvatarSetChange,
+  onGenerate,
   onChange,
 }: {
   value: string;
   identity?: string;
   organicIdentities?: readonly string[];
   avatarSet?: BotAvatarSet;
+  onGenerate?: () => void;
   onAvatarSetChange?: (set: BotAvatarSet, value: string) => void;
   onChange: (value: string, identity?: string) => void;
 }) {
@@ -55,67 +61,64 @@ export function BotLookPicker({
     color: currentColor,
     defaultLook: isDefaultLook,
   } = botLookState(value);
+  const wardrobe = wardrobeChoices(avatarSet, value, identity ?? "");
+  const wardrobeSummary = wardrobeSummaryLabel(avatarSet);
 
   return (
     <div className="space-y-4">
       {/* Only one bot's own editor overrides the account's set; a new bot takes the default. */}
       {onAvatarSetChange ? (
-        <Tabs
-          value={avatarSet}
-          onValueChange={(next) =>
-            onAvatarSetChange(resolveBotAvatarSet(next), defaultBotAvatarValue(value))
-          }
-        >
-          <TabsList className="w-full" aria-label={t`Icon set`}>
-            <TabsTrigger value="organic" className="flex-1">
-              <Trans>Original</Trans>
-            </TabsTrigger>
-            <TabsTrigger value="anviq" className="flex-1">
-              <Trans>Anviq Agents</Trans>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex items-center justify-between text-label">
+          <Trans>Icon set</Trans>
+          <AvatarPackPicker
+            label={t`Icon set`}
+            value={avatarSet}
+            onChange={(next) =>
+              onAvatarSetChange(next, parseWardrobe(value) ? value : defaultBotAvatarValue(value))
+            }
+          >
+            {onGenerate ? (
+              <CustomAvatarAction onClick={onGenerate}>
+                <Trans>Generate a portrait</Trans>
+              </CustomAvatarAction>
+            ) : null}
+          </AvatarPackPicker>
+        </div>
       ) : null}
       {avatarSet === "organic" ? (
         <div>
           {organicIdentities ? null : (
-            <div className="mb-2 flex items-center justify-between">
-              <div className="text-caption font-medium tracking-wider text-muted-foreground uppercase">
-                <Trans>Shape</Trans>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                type="button"
-                data-testid="avatar-studio-default"
-                aria-pressed={isDefaultLook}
-                onClick={() => {
-                  const next = defaultBotAvatarValue(value);
-                  if (next !== value) onChange(next);
-                }}
-                className={`px-3 py-1 text-label font-medium transition-colors ${
-                  isDefaultLook
-                    ? "bg-secondary text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Trans>Default</Trans>
-              </Button>
+            <div className="mb-2 text-caption text-muted-foreground">
+              <Trans>Shape</Trans>
             </div>
           )}
           <div
-            className={`grid place-items-center gap-2 ${organicIdentities ? "grid-cols-4 sm:grid-cols-8 sm:gap-1" : "grid-cols-4"}`}
+            className={`grid place-items-center gap-2 ${organicIdentities ? "grid-cols-4 sm:grid-cols-8 sm:gap-1" : "grid-cols-3"}`}
           >
-            {organicIdentities?.map((organicIdentity, index) => (
+            {organicIdentities ? (
+              organicIdentities.map((organicIdentity, index) => (
+                <BotShapePreview
+                  key={organicIdentity}
+                  identity={organicIdentity}
+                  label={t`Shape ${index + 1}`}
+                  color={currentColor}
+                  selected={isDefaultLook && identity === organicIdentity}
+                  onClick={() => onChange(isDefaultLook ? value : currentColor, organicIdentity)}
+                />
+              ))
+            ) : (
               <BotShapePreview
-                key={organicIdentity}
-                identity={organicIdentity}
-                label={t`Shape ${index + 1}`}
+                identity={identity}
+                label={t`Own shape`}
                 color={currentColor}
-                selected={isDefaultLook && identity === organicIdentity}
-                onClick={() => onChange(currentColor, organicIdentity)}
+                selected={isDefaultLook}
+                onClick={() => {
+                  if (isDefaultLook) return;
+                  const next = defaultBotAvatarValue(value);
+                  if (next !== value) onChange(next);
+                }}
               />
-            ))}
+            )}
             {SHIPPED_BOT_AVATAR_SHAPE_KEYS.map((key, index) => (
               <BotShapePreview
                 key={key}
@@ -131,7 +134,7 @@ export function BotLookPicker({
 
       <div>
         {organicIdentities ? null : (
-          <div className="mb-2 text-caption font-medium tracking-wider text-muted-foreground uppercase">
+          <div className="mb-2 text-caption text-muted-foreground">
             <Trans>Color</Trans>
           </div>
         )}
@@ -156,6 +159,42 @@ export function BotLookPicker({
           })}
         </div>
       </div>
+      {wardrobe.length > 0 ? (
+        <Disclosure
+          defaultOpen={!organicIdentities}
+          summary={wardrobeSummary}
+          summaryClassName="text-caption text-muted-foreground"
+          contentClassName="mt-3 space-y-4"
+        >
+          {wardrobe.map(({ key, items }) => (
+            <div key={key}>
+              {wardrobe.length > 1 ? (
+                <div className="mb-1 text-caption text-muted-foreground">{avatarLabel(key)}</div>
+              ) : null}
+              <div className="grid grid-cols-7 gap-1">
+                {items.map((option) => (
+                  <button
+                    key={option.item}
+                    type="button"
+                    title={avatarLabel(option.item, key)}
+                    aria-label={avatarLabel(option.item, key)}
+                    aria-pressed={option.selected}
+                    className="grid aspect-square place-items-center rounded-lg bg-secondary/50 hover:bg-accent aria-pressed:bg-secondary aria-pressed:ring-1 aria-pressed:ring-foreground"
+                    onClick={option.selected ? undefined : () => onChange(option.value)}
+                  >
+                    <img
+                      width={33}
+                      height={33}
+                      alt=""
+                      src={`data:image/svg+xml,${encodeURIComponent(option.art)}`}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </Disclosure>
+      ) : null}
     </div>
   );
 }
@@ -168,6 +207,8 @@ export interface AvatarStudioPopoverProps {
   size?: number;
   onChange: (value: string, avatarSet?: BotAvatarSet) => void;
   disabled?: boolean;
+  /** Asks the bot for pictures of itself in its chat; offered when its bots can make images. */
+  onGenerate?: () => void;
 }
 
 export function AvatarStudioPopover({
@@ -178,11 +219,17 @@ export function AvatarStudioPopover({
   size = 72,
   onChange,
   disabled = false,
+  onGenerate,
 }: AvatarStudioPopoverProps) {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"bot" | "upload">("bot");
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function generatePortrait() {
+    setOpen(false);
+    onGenerate?.();
+  }
 
   function restoreDefaultAvatar() {
     const next = defaultBotAvatarValue(value);
@@ -267,7 +314,7 @@ export function AvatarStudioPopover({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
-          className="w-[360px] max-w-full gap-4 rounded-3xl p-5 sm:max-w-[360px]"
+          className="max-h-[90dvh] overflow-y-auto w-[380px] max-w-full gap-4 rounded-3xl p-5 sm:max-w-[380px]"
           data-testid="avatar-studio"
         >
           <DialogHeader className="flex-row items-center justify-between space-y-0">
@@ -293,7 +340,7 @@ export function AvatarStudioPopover({
             <BotAvatar
               color={value}
               identity={identity}
-              size={78}
+              size={92}
               status={status}
               avatarSet={avatarSet}
             />
@@ -331,6 +378,8 @@ export function AvatarStudioPopover({
                 identity={identity}
                 avatarSet={avatarSet}
                 onChange={(next) => onChange(next)}
+                onGenerate={onGenerate && generatePortrait}
+                onAvatarSetChange={(set, next) => onChange(next, set)}
               />
             </TabsContent>
             <TabsContent value="upload">
@@ -375,6 +424,12 @@ export function AvatarStudioPopover({
           </Tabs>
 
           <DialogFooter className="border-border sm:justify-end">
+            {activeTab === "upload" && onGenerate ? (
+              <Button variant="ghost" size="sm" type="button" onClick={generatePortrait}>
+                <Sparkles size={14} />
+                <Trans>Generate</Trans>
+              </Button>
+            ) : null}
             <Button variant="secondary" size="sm" type="button" onClick={() => setOpen(false)}>
               <Check size={14} />
               <Trans>Done</Trans>

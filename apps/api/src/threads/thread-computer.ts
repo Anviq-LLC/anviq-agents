@@ -7,11 +7,17 @@ import { resolveThreadTarget } from "./thread-target.js";
 
 /** Sets or clears the paired user computer chosen for a private bot conversation. */
 export async function setThreadComputer(
-  deps: { prisma: PrismaClient; userDevices?: Pick<UserDeviceGateway, "list"> },
+  deps: {
+    prisma: PrismaClient;
+    userDevices?: Pick<UserDeviceGateway, "list">;
+    resolveTarget?: typeof resolveThreadTarget;
+  },
   actor: Actor,
   input: { botId: string; deviceId: string | null },
 ) {
-  const target = await resolveThreadTarget(deps.prisma, actor, { botId: input.botId });
+  const target = await (deps.resolveTarget ?? resolveThreadTarget)(deps.prisma, actor, {
+    botId: input.botId,
+  });
   if (target.kind !== "bot" || target.bot.userId !== actor.userId) {
     throw new ClientError("FORBIDDEN", "Only the bot owner can choose a computer");
   }

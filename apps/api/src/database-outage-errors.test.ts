@@ -1,24 +1,32 @@
 import { SandboxUnavailableError } from "@anviq/adapter-kit";
-import { databaseOutage } from "@anviq/db";
+import { DatabaseOutage, databaseOutage } from "@anviq/db";
 import type { TestSink } from "@anviq/logging";
-import { createLogger, createTestSink, installLogger, runWithLogContext } from "@anviq/logging";
+import {
+  createLogger,
+  createTestSink,
+  getLogger,
+  installLogger,
+  runWithLogContext,
+} from "@anviq/logging";
 import { requestLogging } from "@anviq/logging/hono";
 import { ORPCError } from "@orpc/server";
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { authLibraryLogger, withAuthLibraryFailures } from "./app.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { authLibraryLogger, withAuthLibraryFailures } from "./auth/auth-library-failures.js";
 import { handleHttpError, handleRpcError, requestHitDatabaseOutage } from "./rpc-errors.js";
 
 let sink: TestSink;
 beforeEach(() => {
-  installLogger(createLogger({ service: "anviq-api", level: "off", sinks: [] }));
-  databaseOutage.succeeded();
+  // Another file in this worker can leave the singleton's log throttle active.
+  const outage = new DatabaseOutage();
+  const failed = vi.spyOn(databaseOutage, "failed").mockImplementation(outage.failed.bind(outage));
+  const previousLogger = getLogger();
   sink = createTestSink();
   installLogger(createLogger({ service: "anviq-api", sinks: [sink] }));
-});
-afterEach(() => {
-  installLogger(createLogger({ service: "anviq-api", level: "off", sinks: [] }));
-  databaseOutage.succeeded();
+  return () => {
+    failed.mockRestore();
+    installLogger(previousLogger);
+  };
 });
 
 /** Prisma's error while Postgres fails over. */

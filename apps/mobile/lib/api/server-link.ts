@@ -7,9 +7,9 @@ import { normalizeApiBase, probeApiBase } from "./endpoint";
 import type { SavedServer } from "./saved-servers";
 import { savedServers } from "./saved-servers";
 
-export type MobileServerLinkStatus = "new" | "saved" | "current";
+type MobileServerLinkStatus = "new" | "saved" | "current";
 
-export type InspectedServerLink =
+type InspectedServerLink =
   | { ok: true; origin: string; status: MobileServerLinkStatus }
   | { ok: false; error: string };
 

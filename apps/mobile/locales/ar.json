@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "يستخدم Anviq Agents الكاميرا لتتمكن من إرفاق صور برسالة إلى بوت.",
+    "NSPhotoLibraryUsageDescription": "يستخدم Anviq Agents مكتبة الصور لتتمكن من إرفاق صور برسالة إلى بوت.",
+    "NSPhotoLibraryAddUsageDescription": "يحفظ Anviq Agents في مكتبة الصور الصور ومقاطع الفيديو التي تنزّلها من المُخرَجات.",
+    "NSLocalNetworkUsageDescription": "يتصل Anviq Agents بخادم Anviq Agents مستضاف ذاتيًا على شبكتك المحلية.",
+    "NSMicrophoneUsageDescription": "يستخدم Anviq Agents الميكروفون للمكالمات الصوتية مع بوتاتك.",
+    "NSSpeechRecognitionUsageDescription": "يحوّل Anviq Agents كلامك إلى رسائل أثناء المكالمات الصوتية.",
+    "NSFaceIDUsageDescription": "اسمح لـ Anviq Agents باستخدام Face ID."
+  }
+}

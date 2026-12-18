@@ -6,8 +6,15 @@
 
 /** Request header: `web/20261022093015`. */
 export const CLIENT_BUILD_HEADER = "x-anviq-client-build";
+export const DESKTOP_SSO_EVENT_PATH = "/api/monitoring/desktop-sso";
+export const IPAD_HEADER = "x-anviq-ipad";
+/** Native OS and app version, independent of the running JavaScript build. */
+export const MOBILE_APP_HEADER = "x-anviq-mobile-app";
 /** Response header: the web build deployed beside the API. */
 export const SERVER_BUILD_HEADER = "x-anviq-build";
+/** Request header naming the surface a request was made for, when it is not the app itself. */
+export const CLIENT_SURFACE_HEADER = "x-anviq-client-surface";
+export const CLIENT_SURFACES = ["watch"] as const;
 /** Error code sent with HTTP 426 when the server no longer supports the client's build. */
 export const CLIENT_UPDATE_REQUIRED = "CLIENT_UPDATE_REQUIRED";
 export const CLIENT_UPDATE_REQUIRED_STATUS = 426;
@@ -20,6 +27,9 @@ export const IOS_APP_STORE_URL = "https://apps.apple.com/app/anviq/id6801531099"
 export const ANDROID_APK_URL =
   "https://github.com/leovoss/anviq-agents/releases/download/android/anviq.apk";
 export const ANDROID_APP_STORE_URL = "https://play.google.com/store/apps/details?id=com.anviq.app";
+export const CHANGELOG_URL = "https://anviq.net/changelog/";
+export const FEEDBACK_ISSUE_URL = "https://github.com/leovoss/anviq-agents/issues/new";
+export const SUPPORT_EMAIL = "lvoss@anviq.net";
 
 const BUILD_ID = /^\d{14}$/;
 

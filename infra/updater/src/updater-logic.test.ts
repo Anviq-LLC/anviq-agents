@@ -228,6 +228,22 @@ describe("readEnvAssignment", () => {
   it("does not match a key that merely shares a prefix", () => {
     expect(readEnvAssignment("ANVIQ_IMAGE_TAG_PREVIOUS=v1", "ANVIQ_IMAGE_TAG")).toBeNull();
   });
+
+  it.each([
+    ["export A=v1.2.3", "v1.2.3"],
+    ["export\tA=v1.2.3", "v1.2.3"],
+    ['export A="v1.2.3" # pinned', "v1.2.3"],
+    ["export   A = v1.2.3", "v1.2.3"],
+  ])("reads an export-prefixed assignment: %j", (contents, expected) => {
+    expect(readEnvAssignment(contents, "A")).toBe(expected);
+  });
+
+  it.each(["exported=no", "OTHER_ANVIQ_IMAGE_TAG=x", "# export ANVIQ_IMAGE_TAG=x"])(
+    "does not match %j for the key ANVIQ_IMAGE_TAG",
+    (line) => {
+      expect(readEnvAssignment(line, "ANVIQ_IMAGE_TAG")).toBeNull();
+    },
+  );
 });
 
 describe("missingSecretAssignments", () => {
@@ -268,6 +284,11 @@ describe("readTagState", () => {
   it("reads the pinned tag and the rollback tag", () => {
     const contents = "ANVIQ_IMAGE_TAG=v1.1.0\nANVIQ_IMAGE_TAG_PREVIOUS=v1.0.0\n";
     expect(readTagState(contents)).toEqual({ currentTag: "v1.1.0", previousTag: "v1.0.0" });
+  });
+
+  it("reads export-prefixed tags, as Compose does", () => {
+    const contents = "export ANVIQ_IMAGE_TAG=v1.2.3\nexport ANVIQ_IMAGE_TAG_PREVIOUS=v1.2.2\n";
+    expect(readTagState(contents)).toEqual({ currentTag: "v1.2.3", previousTag: "v1.2.2" });
   });
 
   it.each(["", '"', "'"])("reads tags with inline comments and %j quoting", (quote) => {

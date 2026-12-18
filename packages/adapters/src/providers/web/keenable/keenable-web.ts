@@ -6,17 +6,20 @@ import type {
   WebSearchHit,
   WebSearchRequest,
 } from "@anviq/adapter-kit";
+import { WebProviderBusyError } from "@anviq/adapter-kit";
+import { withAbort } from "@anviq/core";
 import { z } from "zod";
 import { combineSignals } from "../../../integrations/connector-safety.js";
 import type { RemoteTransportDependencies } from "../../../mcp/remote-mcp.js";
 import { callRemoteMcpTool } from "../../../mcp/remote-mcp.js";
+import { rethrowWebProviderBusy } from "../../../web/web-fetch-fallback.js";
 import {
   clampMaxChars,
   clampMaxResults,
   clampOffset,
   pageWindow,
 } from "../../../web/web-limits.js";
-import { assertSafeWebUrl, withAbort } from "../../../web/web-ssrf.js";
+import { assertSafeWebUrl } from "../../../web/web-ssrf.js";
 
 const ENDPOINT = "https://api.keenable.ai/mcp";
 const USER_AGENT = "Anviq/0.1 (+https://github.com/leovoss/anviq-agents; web tools)";
@@ -38,6 +41,9 @@ const pageSchema = z.object({
   title: z.string().nullable().optional(),
   content: z.string(),
 });
+// Keenable appends this hint as its own text block after the JSON result.
+const SESSION_HINT = /^session_id: \S+ \(send this as session_id/;
+
 const envelopeSchema = z.object({
   isError: z.boolean().optional(),
   content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
@@ -145,18 +151,24 @@ export class KeenableWebProvider implements WebProvider {
       callRemoteMcpTool({ ...this.options, endpoint: ENDPOINT, headers, signal }, name, {
         ...args,
         output_format: "json",
-      }),
+      }).catch(rethrowWebProviderBusy),
       signal,
     );
     // A limited serialized envelope fails here instead of becoming page text.
     const envelope = envelopeSchema.safeParse(raw);
     if (!envelope.success) throw new Error("Invalid Keenable MCP response");
     const text = envelope.data.content
-      .filter((item) => item.type === "text")
+      .filter((item) => item.type === "text" && !SESSION_HINT.test(item.text ?? ""))
       .map((item) => item.text ?? "")
       .join("\n");
-    if (envelope.data.isError)
-      throw new Error(`Keenable: ${text.slice(0, 1_000) || "tool request failed"}`);
+    if (envelope.data.isError) {
+      const message = `Keenable: ${text.slice(0, 1_000) || "tool request failed"}`;
+      // A call over the limit is a tool error that gives the wait instead of an HTTP 429.
+      const retryAfter = /Retry after: (\d+)s/.exec(text)?.[1];
+      if (retryAfter)
+        throw new WebProviderBusyError(message, { retryAfterMs: Number(retryAfter) * 1000 });
+      throw new Error(message);
+    }
     // Prefer the structured copy; a server that also serializes it into text
     // has that duplicate dropped on the way in.
     let data: unknown;

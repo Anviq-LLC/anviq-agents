@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSave, useSpaceQueries } from "../lib/query/query";
 import { errorText } from "../lib/query/user-error";
 import { ProviderSettingsForm } from "./models/ProviderSettingsForm";
+import { Notice } from "./Notice";
 
 /** Each person connects apps with their own provider accounts, so these credentials are theirs alone. */
 export function IntegrationKeysSettings() {
@@ -43,11 +44,7 @@ export function IntegrationKeysSettings() {
           </div>
         </Disclosure>
       ))}
-      {save.error ? (
-        <p role="alert" className="text-body-sm text-destructive">
-          {errorText(save.error)}
-        </p>
-      ) : null}
+      {save.error ? <Notice tone="error">{errorText(save.error)}</Notice> : null}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import type { SecretMigrationRepository, SecretMigrationRow } from "@anviq/adapters";
 import { openSealedVaultValue } from "@anviq/adapters";
 import type { PrismaClient } from "@anviq/db";
-import { isCiphertext } from "@anviq/db";
+import { isCiphertext, Prisma } from "@anviq/db";
 
 const tables = [
   "secret",
@@ -61,7 +61,14 @@ export function createSecretMigrationRepository(prisma: PrismaClient): SecretMig
       const kept =
         row.label === "vaultCredential" && row.updatedAt ? { updatedAt: row.updatedAt } : {};
       const result = (await Reflect.apply(delegate.updateMany, delegate, [
-        { where: { id: row.id, ciphertext: row.ref, ...kept }, data: { ciphertext: ref, ...kept } },
+        {
+          where: { id: row.id, ciphertext: row.ref, ...kept },
+          data: {
+            ciphertext: ref,
+            ...kept,
+            ...(row.label === "secret" ? { modelDisplay: Prisma.DbNull } : {}),
+          },
+        },
       ])) as { count: number };
       return result.count === 1;
     },

@@ -1,5 +1,5 @@
 import { buildChatComputerState, HOSTED_COMPUTER_VALUE } from "@anviq/core";
-import { OptionSelect, toast } from "@anviq/ui-web";
+import { FieldLabel, OptionSelect, toast } from "@anviq/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
@@ -29,7 +29,7 @@ export function ComposerComputerPicker({
       queryKey: ["user-devices"],
       queryFn: listUserDevices,
       staleTime: 30_000,
-    }).data ?? [];
+    }).data?.devices ?? [];
   const save = useSave({
     save: (deviceId: string | null, client) => client.threads.setComputer({ botId, deviceId }),
     onSaved: (saved) => onSaved(saved.computerDeviceId),
@@ -51,9 +51,9 @@ export function ComposerComputerPicker({
 
   return (
     <div className="flex items-center gap-1.5" data-testid="composer-computer-picker">
-      <label htmlFor={selectId} className="shrink-0 text-body-xs text-muted-foreground">
+      <FieldLabel htmlFor={selectId} className="shrink-0 text-body-xs text-muted-foreground">
         <Trans>Run on</Trans>
-      </label>
+      </FieldLabel>
       <OptionSelect
         id={selectId}
         size="sm"

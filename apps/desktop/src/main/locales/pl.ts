@@ -5,9 +5,18 @@ export const PL_MESSAGES: Record<string, string> = {
   "Computer Access…": "Dostęp do komputera…",
   "Revoke Local Computer Access": "Cofnij dostęp do lokalnego komputera",
   "Change Anviq Agents Server…": "Zmień serwer Anviq Agents…",
+  "Switch Server": "Przełącz serwer",
+  "Open Server in New Window": "Otwórz serwer w nowym oknie",
+  "Add Server…": "Dodaj serwer…",
   "Hide {name}": "Ukryj {name}",
   "Hide Others": "Ukryj pozostałe",
   "Show All": "Pokaż wszystkie",
+  "Quick Ask": "Szybkie pytanie",
+  "Open Anviq Agents": "Otwórz Anviq Agents",
+  "Recent Bots": "Ostatnie boty",
+  "{name}, unread": "{name}, nieprzeczytane",
+  "1 unread chat": "1 nieprzeczytany czat",
+  "{count} unread chats": "Nieprzeczytane czaty: {count}",
   "Quit {name}": "Zakończ {name}",
   "Quit and Stop Bots": "Zakończ i zatrzymaj boty",
   File: "Plik",
@@ -18,6 +27,7 @@ export const PL_MESSAGES: Record<string, string> = {
   Redo: "Ponów",
   Cut: "Wytnij",
   Copy: "Kopiuj",
+  "Copy Link Address": "Kopiuj adres linku",
   Paste: "Wklej",
   "Paste and Match Style": "Wklej i dopasuj styl",
   Delete: "Usuń",
@@ -67,14 +77,22 @@ export const PL_MESSAGES: Record<string, string> = {
   "Could not reach the update server.": "Nie udało się połączyć z serwerem aktualizacji.",
 
   // Computer access
+  "Let your voice provider read and control {app} while you talk?":
+    "Czy zezwolić dostawcy usług głosowych na odczyt treści i sterowanie aplikacją {app} podczas rozmowy?",
+  "It will receive your audio and window text, and may see images of the whole app window.":
+    "Dostawca otrzyma dźwięk z mikrofonu i tekst z okna. Może też zobaczyć obrazy całego okna aplikacji.",
+  "Start live control": "Rozpocznij sterowanie na żywo",
   "Allow local computer access?": "Zezwolić na dostęp do lokalnego komputera?",
   "Allow bots to use this computer?": "Zezwolić botom na korzystanie z tego komputera?",
+  "Let a bot browse through this computer?":
+    "Zezwolić botowi na przeglądanie internetu przez ten komputer?",
+  "Approved sites": "Zatwierdzone witryny",
   Cancel: "Anuluj",
   Allow: "Zezwól",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":
     "Boty na {host} mogą wykonywać polecenia, odczytywać i zmieniać pliki oraz uruchamiać aplikacje z uprawnieniami Twojego konta. Możesz cofnąć dostęp w Ustawieniach.",
-  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access from the app menu.":
-    "Boty w tej lokalnej instancji mogą wykonywać polecenia, odczytywać i zmieniać pliki oraz uruchamiać aplikacje z uprawnieniami Twojego konta. Możesz cofnąć dostęp w menu aplikacji.",
+  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can turn it off in Settings.":
+    "Boty w tej lokalnej instancji mogą wykonywać polecenia, odczytywać i zmieniać pliki oraz uruchamiać aplikacje z uprawnieniami Twojego konta. Możesz to wyłączyć w Ustawieniach.",
   "Local computer access requires an app-managed local instance.":
     "Dostęp do lokalnego komputera wymaga lokalnej instancji zarządzanej przez aplikację.",
   "Local server is unavailable": "Serwer lokalny jest niedostępny",
@@ -93,11 +111,13 @@ export const PL_MESSAGES: Record<string, string> = {
   "Set up Anviq Agents": "Skonfiguruj Anviq Agents",
   "Quit Anviq Agents": "Zakończ Anviq Agents",
   "Welcome to Anviq Agents": "Witaj w Anviq Agents",
+  "This computer": "Ten komputer",
   "Server address": "Adres serwera",
   Headers: "Nagłówki",
   "Name: value": "Nazwa: wartość",
   "Check connection": "Sprawdź połączenie",
   Continue: "Kontynuuj",
+  Retry: "Spróbuj ponownie",
   "Connecting…": "Łączenie…",
   "Checking…": "Sprawdzanie…",
   "Anviq Agents answered at {url}.": "Anviq Agents odpowiedziało pod adresem {url}.",
@@ -128,8 +148,6 @@ export const PL_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "Nie udało się połączyć z tym adresem.",
   "A connection attempt is already running.": "Próba połączenia już trwa.",
   "Could not open that server. {detail}": "Nie udało się otworzyć tego serwera. {detail}",
-  "Could not reconnect to the saved server. {detail}":
-    "Nie udało się ponownie połączyć z zapisanym serwerem. {detail}",
   "The server page did not become ready.": "Strona serwera nie jest gotowa.",
   "Page failed to load.": "Nie udało się wczytać strony.",
   "Renderer stopped ({reason}).": "Proces renderowania zatrzymał się ({reason}).",
@@ -174,6 +192,8 @@ export const PL_MESSAGES: Record<string, string> = {
     "Usługi Anviq Agents nie uruchomiły się. Sprawdź poniższe komunikaty i spróbuj ponownie.",
   "The stack started but the web app did not answer. Retry, and check the output below.":
     "Usługi uruchomiły się, ale aplikacja webowa nie odpowiedziała. Spróbuj ponownie i sprawdź poniższe komunikaty.",
+  "Check that the desktop stack’s .env file is readable and no larger than 4 MiB, then retry.":
+    "Sprawdź, czy plik .env lokalnych usług aplikacji komputerowej można odczytać i czy jego rozmiar nie przekracza 4 MiB. Następnie spróbuj ponownie.",
   "Could not prepare the local stack. Retry.":
     "Nie udało się przygotować lokalnych usług. Spróbuj ponownie.",
   "Could not stop the local stack. Check that Docker is running, then try again.":
@@ -230,4 +250,36 @@ export const PL_MESSAGES: Record<string, string> = {
   "Not Now": "Nie teraz",
   "Restart Anviq Agents to finish setup":
     "Uruchom Anviq Agents ponownie, aby ukończyć konfigurację",
+  // Page apps
+  "Keep on Top": "Zawsze na wierzchu",
+  "Open in Anviq Agents": "Otwórz w Anviq Agents",
+  "Uninstall…": "Odinstaluj…",
+  "Uninstall {name}?": "Odinstalować {name}?",
+  Uninstall: "Odinstaluj",
+  "Allow {name} to ask its bot?": "Pozwolić {name} zadawać pytania swojemu botowi?",
+  "Allow {name} to show notifications?": "Pozwolić {name} wyświetlać powiadomienia?",
+  "{name} was removed.": "{name} zostało usunięte.",
+  "Move to Trash": "Przenieś do kosza",
+  "Can't read this part of the screen.": "Nie można odczytać tej części ekranu.",
+  "Can't tell which window is on top here.": "Nie można ustalić, które okno jest tu na wierzchu.",
+  "Password fields can't be picked.": "Pól haseł nie można wybrać.",
+  "Picking isn't available on this desktop. Press Enter to ask without picking.":
+    "Wybieranie nie jest dostępne na tym pulpicie. Naciśnij Enter, aby zapytać bez wybierania.",
+  "Point and Ask": "Wskaż i zapytaj",
+  "Region of {app}": "Obszar: {app}",
+  Screen: "Ekran",
+  "Screen region": "Obszar ekranu",
+  "This looks like a password or key, so it can't be picked.":
+    "To wygląda na hasło lub klucz, więc nie można tego wybrać.",
+  "This window is private, so it can't be picked.":
+    "To okno jest prywatne, więc nie można go wybrać.",
+  "To pick a region, allow Anviq Agents in System Settings > Privacy & Security > Screen Recording.":
+    "Aby wybrać obszar, zezwól Anviq Agents w Ustawienia systemowe > Prywatność i ochrona > Nagrywanie ekranu.",
+  "To pick, allow Anviq Agents in System Settings > Privacy & Security > Accessibility.":
+    "Aby wybierać, zezwól Anviq Agents w Ustawienia systemowe > Prywatność i ochrona > Dostępność.",
+  "Turn on accessibility support to pick.": "Włącz obsługę dostępności, aby wybierać.",
+  "Can’t reach Anviq Agents Cloud": "Nie można połączyć z Anviq Agents Cloud",
+  "Can’t reach {host}": "Nie można połączyć z {host}",
+  "Reconnecting…": "Ponowne łączenie…",
+  "Switch server": "Zmień serwer",
 };

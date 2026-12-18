@@ -11,6 +11,7 @@ import {
   TracerProvider,
 } from "@opentelemetry/sdk-trace";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { internalAgentToolResult } from "../../../approvals/approval-effect.js";
 import { MISSING_TOOL_FINAL_RESPONSE_ERROR, PiAgentRuntime } from "../pi-runtime.js";
 import {
   recordPiTelemetryContent,
@@ -64,6 +65,7 @@ describe("Pi OpenTelemetry", () => {
     "does not initialize or create spans with endpoint %j",
     async (endpoint) => {
       vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint);
+      vi.stubEnv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", endpoint);
       vi.stubEnv("OTEL_CAPTURE_CONTENT", "true");
       expect(
         await withPiTelemetry(ids, () =>
@@ -387,11 +389,13 @@ describe("Pi OpenTelemetry", () => {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     try {
-      const executeTool = vi.fn(async () => ({
-        kind: "agent_tool_result" as const,
-        content: [{ type: "text" as const, text: "private result" }],
-        details,
-      }));
+      const executeTool = vi.fn(async () =>
+        internalAgentToolResult({
+          kind: "agent_tool_result" as const,
+          content: [{ type: "text" as const, text: "private result" }],
+          details,
+        }),
+      );
       const runtime = new PiAgentRuntime();
       for await (const _event of runtime.run({
         ...ids,

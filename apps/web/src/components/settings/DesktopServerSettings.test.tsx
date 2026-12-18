@@ -8,11 +8,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DesktopServerSettings } from "./DesktopServerSettings";
 
-vi.mock("@lingui/react/macro", () => ({
-  Trans: ({ children }: { children: ReactNode }) => children,
-}));
-
-vi.mock("@anviq/ui-web", () => ({
+vi.mock("@anviq/ui-web", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@anviq/ui-web")>()),
   Button: ({
     variant: _variant,
     size: _size,

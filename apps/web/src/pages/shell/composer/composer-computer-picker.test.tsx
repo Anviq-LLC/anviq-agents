@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
+import type * as UiWeb from "@anviq/ui-web";
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
-import type { ReactNode } from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listUserDevices } from "../../../lib/auth/user-devices";
@@ -12,14 +12,8 @@ import { ComposerComputerPicker } from "./composer-computer-picker";
 const setComputer = vi.fn();
 const toastError = vi.fn();
 
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) =>
-      strings.reduce((text, part, index) => text + part + (values[index] ?? ""), ""),
-  }),
-  Trans: ({ children }: { children: ReactNode }) => children,
-}));
-vi.mock("@anviq/ui-web", () => ({
+vi.mock("@anviq/ui-web", async (importOriginal) => ({
+  ...(await importOriginal<typeof UiWeb>()),
   OptionSelect: ({
     id,
     value,
@@ -94,16 +88,19 @@ function renderPicker(computerDeviceId: string | null, onSaved = vi.fn()) {
 
 describe("ComposerComputerPicker", () => {
   it("stays hidden when the user has no paired devices", async () => {
-    vi.mocked(listUserDevices).mockResolvedValue([]);
+    vi.mocked(listUserDevices).mockResolvedValue({ devices: [], phones: [] });
     await renderPicker(null);
     expect(host.innerHTML).toBe("");
   });
 
   it("labels the picker Run on, lists connected devices without raw ids, and saves selection", async () => {
-    vi.mocked(listUserDevices).mockResolvedValue([
-      { deviceId: "dev-raw-1", name: "Work Laptop", connected: true },
-      { deviceId: "dev-raw-2", name: "Offline PC", connected: false },
-    ]);
+    vi.mocked(listUserDevices).mockResolvedValue({
+      devices: [
+        { deviceId: "dev-raw-1", name: "Work Laptop", connected: true },
+        { deviceId: "dev-raw-2", name: "Offline PC", connected: false },
+      ],
+      phones: [],
+    });
     setComputer.mockResolvedValue({ ok: true, computerDeviceId: "dev-raw-1" });
     const onSaved = vi.fn();
 
@@ -128,7 +125,7 @@ describe("ComposerComputerPicker", () => {
   });
 
   it("shows a removed computer label without raw id and allows switching back to Hosted", async () => {
-    vi.mocked(listUserDevices).mockResolvedValue([]);
+    vi.mocked(listUserDevices).mockResolvedValue({ devices: [], phones: [] });
     setComputer.mockResolvedValue({ ok: true, computerDeviceId: null });
     const onSaved = vi.fn();
 

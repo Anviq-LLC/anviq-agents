@@ -1,7 +1,7 @@
 import type { ToolAsk } from "@anviq/adapter-kit";
 import type { ToolQuestion, ToolQuestionAnswer } from "@anviq/contracts";
 import { checkToolQuestionValues } from "@anviq/contracts";
-import { deadlineSignal, displayName } from "@anviq/core";
+import { deadlineSignal, displayName, isAbortError } from "@anviq/core";
 import { createSealedBoxKey } from "@anviq/core/node/sealed-box";
 import { takeToolQuestionAnswer } from "@anviq/db";
 import { bestEffort, getLogger } from "@anviq/logging";
@@ -71,7 +71,7 @@ async function askInRun(
   const ref = { spaceId: run.spaceId, threadId: message.threadId, messageId: message.id };
   const take = async (expire: boolean): Promise<ToolQuestionAnswer | undefined> => {
     const { answer, seq } = await takeToolQuestionAnswer(deps.prisma, ref, { expire });
-    if (seq !== undefined) await bestEffort("tool question", deps.events.notify(ref.threadId, seq));
+    if (seq !== undefined) await deps.events.notify(ref.threadId, seq);
     if (answer?.action !== "accept") return answer;
     const opened = key.open(answer.sealedValues);
     const checked = opened === undefined ? undefined : parsedValues(question, opened);
@@ -100,7 +100,7 @@ async function askInRun(
       throw error;
     }
     // The wait ended; a failure that is not that ending still leaves a trace.
-    if (error !== wait.reason && !(error instanceof DOMException && error.name === "AbortError"))
+    if (error !== wait.reason && !(error instanceof DOMException && isAbortError(error)))
       getLogger().warn("tool_question.wait_failed", { "run.id": run.id, error });
   }
   // The wait ended, the server withdrew the question or the run stopped: the card closes as

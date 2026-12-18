@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const FEATURES = {
   "company memory": {
     "packages/db/src/company-memory.ts": ["readCompanyMemory", "decideMemoryProposal"],
-    "packages/adapters/src/memory/memory-context.ts": ["companyMemory"],
+    "packages/adapters/src/memory/memory-context.prompt.ts": ["companyMemory"],
   },
   "organization key custody": {
     "packages/db/src/org-keys.ts": ["setOrganizationKey"],
@@ -40,7 +40,7 @@ const FEATURES = {
     "apps/web/src/lib/calls/live-call.ts": ["openLiveCall"],
   },
   "device speech fallback": {
-    "apps/web/src/lib/calls/tts.ts": ["deviceSynthesis"],
+    "apps/web/src/lib/calls/tts.ts": ["fallbackDeviceVoice"],
   },
   "demo scenarios": {
     "packages/adapters/src/runtime/demo/demo-scenario.ts": ["loadScenario"],
@@ -54,7 +54,7 @@ const FEATURES = {
       "parseMobileServerLink",
     ],
     "apps/web/src/components/settings/MobileServerLinkSettings.tsx": ["MobileServerLinkSettings"],
-    "apps/mobile/app/add-server.tsx": ["AddServerScreen"],
+    "apps/mobile/app/(link)/add-server.tsx": ["AddServerScreen"],
   },
   "choose computer per chat": {
     "packages/core/src/composer/composer-computer.ts": ["buildChatComputerState"],
@@ -75,7 +75,7 @@ const FEATURES = {
       "applyDevicePermissionPatch",
     ],
     "packages/adapters/src/computers/host/host-computer-runner.ts": ["DevicePermissionError"],
-    "apps/desktop/src/main/auth/user-device.ts": ["setPermissions", "setAllowedFolder"],
+    "apps/desktop/src/main/devices/user-device.ts": ["setPermissions", "setAllowedFolder"],
     "apps/web/src/components/computers/ComputerDeviceSettings.tsx": [
       "this-computer-control-toggle",
       "this-computer-pick-folder",

@@ -2,7 +2,13 @@ import type { Actor, RoutineHistory, RoutineRun, RoutineRunCursor } from "@anviq
 import { ROUTINE_HISTORY_PAGE_SIZE } from "@anviq/contracts";
 import { runFailureError } from "@anviq/core";
 import type { PrismaClient } from "@anviq/db";
-import { Prisma } from "@anviq/db";
+import {
+  memberVisibleWhere,
+  Prisma,
+  routineActorVisibleWhere,
+  safeIsSpaceOwner,
+  visibleBotWhere,
+} from "@anviq/db";
 import { ORPCError } from "@orpc/server";
 
 export async function listRoutineRuns(
@@ -12,11 +18,13 @@ export async function listRoutineRuns(
   before?: RoutineRunCursor,
   limit = ROUTINE_HISTORY_PAGE_SIZE,
 ): Promise<RoutineHistory> {
+  const spaceOwner = await safeIsSpaceOwner(prisma, actor);
   const routine = await prisma.routine.findFirst({
     where: {
       id: routineId,
       spaceId: actor.spaceId,
-      bot: { archivedAt: null },
+      bot: { archivedAt: null, AND: [visibleBotWhere(actor.userId, spaceOwner)] },
+      AND: [routineActorVisibleWhere(actor.userId)],
     },
     select: { botId: true },
   });
@@ -27,6 +35,8 @@ export async function listRoutineRuns(
       routineId,
       botId: routine.botId,
       spaceId: actor.spaceId,
+      // A routine kept across a switch back to shared ran in its owner's private chat meanwhile.
+      thread: memberVisibleWhere(actor.userId),
       ...(before
         ? {
             OR: [

@@ -5,16 +5,16 @@ import {
   normalizeRunError,
   routineHistoryPage,
   routineRunAt,
-  routineRunLateness,
 } from "@anviq/core";
+import { routineRunLateLabel, runStatusLabel } from "@anviq/i18n/activity";
 import { translateRunError } from "@anviq/i18n/run-error";
-import { Button, SectionHeading, Spinner } from "@anviq/ui-web";
+import { Button, Disclosure, SectionHeading, Spinner } from "@anviq/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useSpaceQueries } from "../../lib/query/query";
-import { statusLabel, statusTone } from "../space/ActivityList";
+import { statusTone } from "../space/ActivityList";
 
 export function RoutineRunHistory({ routineId }: { routineId: string }) {
   const { t } = useLingui();
@@ -37,9 +37,21 @@ export function RoutineRunHistory({ routineId }: { routineId: string }) {
         <Trans>Run history</Trans>
       </SectionHeading>
       {history.isError ? (
-        <p role="alert" className="mt-2 text-body text-destructive">
-          <Trans>Could not load run history</Trans>
-        </p>
+        <div className="mt-2">
+          <p role="alert" className="text-body text-destructive">
+            <Trans>Could not load run history</Trans>
+          </p>
+          {!history.isFetchNextPageError ? (
+            <Button
+              variant="text"
+              disabled={history.isFetching}
+              onClick={() => void history.refetch({ cancelRefetch: false })}
+              className="mt-1 font-normal"
+            >
+              <Trans>Try again</Trans>
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       {runs === null ? (
         history.isPending ? (
@@ -72,15 +84,7 @@ function RunRow({ run }: { run: RoutineRun }) {
   const { i18n, t } = useLingui();
   const locale = i18n.locale || "en";
   const at = routineRunAt(run);
-  const late = routineRunLateness(run);
-  const count = late?.count;
-  const lateLabel = !late
-    ? null
-    : late.unit === "minutes"
-      ? t`Started ${count}m late`
-      : late.unit === "hours"
-        ? t`Started ${count}h late`
-        : t`Started ${count}d late`;
+  const lateLabel = routineRunLateLabel(run);
   const chatTo = run.messageId
     ? run.groupId
       ? `/app/g/${encodeURIComponent(run.groupId)}?m=${encodeURIComponent(run.messageId)}`
@@ -93,7 +97,7 @@ function RunRow({ run }: { run: RoutineRun }) {
       </time>
       {lateLabel ? <span>{lateLabel}</span> : null}
       {run.status !== "completed" ? (
-        <span className={`ml-auto ${statusTone(run.status)}`}>{statusLabel(run.status)}</span>
+        <span className={`ml-auto ${statusTone(run.status)}`}>{runStatusLabel(run.status)}</span>
       ) : chatTo ? null : (
         <span className="ml-auto">{t`No reply`}</span>
       )}
@@ -118,10 +122,9 @@ function RunRow({ run }: { run: RoutineRun }) {
       {run.status === "failed" && run.error ? (
         <div className="-mt-1 pb-2 text-destructive">
           <p>{normalizeRunError(run.error, translateRunError, locale).summary}</p>
-          <details key={run.error} className="mt-1">
-            <summary className="w-fit cursor-pointer">{t`Details`}</summary>
+          <Disclosure key={run.error} className="mt-1" summary={t`Details`}>
             <pre className="mt-2 whitespace-pre-wrap break-words text-label">{run.error}</pre>
-          </details>
+          </Disclosure>
         </div>
       ) : null}
     </li>

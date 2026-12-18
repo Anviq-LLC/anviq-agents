@@ -1,4 +1,5 @@
 import type { AdapterContext, SecretStore } from "@anviq/adapter-kit";
+import { SecretNotFoundError, SecretStoreUnavailableError } from "@anviq/adapter-kit";
 import { withAbort } from "@anviq/core";
 import type { ContentLocation, PrismaClient } from "@anviq/db";
 import {
@@ -11,6 +12,7 @@ import {
   VaultKeyOwnerGoneError,
 } from "@anviq/db";
 import { INFISICAL_REF_PREFIX } from "../../providers/secret-store/infisical/infisical-secret-store.js";
+import { isPermanentDecryptFailure } from "../secrets.js";
 
 type VaultRow = { id: string; userId: string; spaceId: string | null };
 
@@ -79,6 +81,15 @@ export async function openVaultValue(
   if (!row.ciphertext.startsWith(CIPHERTEXT_PREFIX))
     return store.load(row.ciphertext, signal ? { recordId: row.id, signal } : row.id);
   return openSealedVaultValue(prisma, row, signal);
+}
+
+/** Whether a vault value failed to open because it is gone or undecryptable, for good. */
+export function isUnreadableVaultValue(error: unknown): boolean {
+  return (
+    error instanceof ContentDecryptionError ||
+    error instanceof SecretNotFoundError ||
+    (!(error instanceof SecretStoreUnavailableError) && isPermanentDecryptFailure(error))
+  );
 }
 
 /**

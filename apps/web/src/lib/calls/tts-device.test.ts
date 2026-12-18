@@ -32,10 +32,15 @@ function stubDeviceSpeech() {
       constructor(readonly text: string) {}
     },
   );
-  vi.stubGlobal("speechSynthesis", {
+  const synthesis = {
     speak: (utterance: FakeUtterance) => spoken.push(utterance),
     cancel,
-  });
+    getVoices: () => [
+      { localService: true, default: true, lang: "en-US", name: "Local voice", voiceURI: "local" },
+    ],
+  };
+  vi.stubGlobal("speechSynthesis", synthesis);
+  vi.stubGlobal("window", { speechSynthesis: synthesis });
   vi.stubGlobal("fetch", vi.fn());
   return { spoken, cancel };
 }

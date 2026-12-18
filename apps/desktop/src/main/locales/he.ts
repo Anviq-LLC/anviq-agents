@@ -4,9 +4,18 @@ export const HE_MESSAGES: Record<string, string> = {
   "Computer Access…": "גישה למחשב…",
   "Revoke Local Computer Access": "ביטול הגישה למחשב המקומי",
   "Change Anviq Agents Server…": "החלפת שרת Anviq Agents…",
+  "Switch Server": "החלפת שרת",
+  "Open Server in New Window": "פתיחת שרת בחלון חדש",
+  "Add Server…": "הוספת שרת…",
   "Hide {name}": "הסתרת {name}",
   "Hide Others": "הסתרת אחרים",
   "Show All": "הצגת הכל",
+  "Quick Ask": "שאלה מהירה",
+  "Open Anviq Agents": "פתיחת Anviq Agents",
+  "Recent Bots": "בוטים אחרונים",
+  "{name}, unread": "{name}, לא נקרא",
+  "1 unread chat": "צ׳אט אחד שלא נקרא",
+  "{count} unread chats": "{count} צ׳אטים שלא נקראו",
   "Quit {name}": "יציאה מ-{name}",
   "Quit and Stop Bots": "יציאה ועצירת הבוטים",
   File: "קובץ",
@@ -17,6 +26,7 @@ export const HE_MESSAGES: Record<string, string> = {
   Redo: "ביצוע מחדש",
   Cut: "גזירה",
   Copy: "העתקה",
+  "Copy Link Address": "העתקת כתובת הקישור",
   Paste: "הדבקה",
   "Paste and Match Style": "הדבקה והתאמת סגנון",
   Delete: "מחיקה",
@@ -58,14 +68,21 @@ export const HE_MESSAGES: Record<string, string> = {
   "The update could not be completed. Try again later.":
     "לא ניתן היה להשלים את העדכון. כדאי לנסות שוב מאוחר יותר.",
   "Could not reach the update server.": "לא ניתן היה להתחבר לשרת העדכונים.",
+  "Let your voice provider read and control {app} while you talk?":
+    "לאפשר לספק השירות הקולי לקרוא את התוכן של {app} ולשלוט ביישום במהלך השיחה?",
+  "It will receive your audio and window text, and may see images of the whole app window.":
+    "הספק יקבל את השמע שלך ואת הטקסט שבחלון, וייתכן שיוכל לראות תמונות של חלון היישום כולו.",
+  "Start live control": "התחלת שליטה בזמן אמת",
   "Allow local computer access?": "לאפשר גישה למחשב המקומי?",
   "Allow bots to use this computer?": "לאפשר לבוטים להשתמש במחשב הזה?",
+  "Let a bot browse through this computer?": "לאפשר לבוט לגלוש באינטרנט דרך המחשב הזה?",
+  "Approved sites": "אתרים מורשים",
   Cancel: "ביטול",
   Allow: "אישור",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":
     "בוטים ב-{host} יכולים להריץ פקודות, לקרוא ולשנות קבצים ולפתוח אפליקציות עם ההרשאות של החשבון שלך. אפשר לבטל את הגישה בהגדרות.",
-  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access from the app menu.":
-    "בוטים במופע המקומי הזה יכולים להריץ פקודות, לקרוא ולשנות קבצים ולפתוח אפליקציות עם ההרשאות של החשבון שלך. אפשר לבטל את הגישה מתפריט האפליקציה.",
+  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can turn it off in Settings.":
+    "בוטים במופע המקומי הזה יכולים להריץ פקודות, לקרוא ולשנות קבצים ולפתוח אפליקציות עם ההרשאות של החשבון שלך. אפשר לכבות אותה בהגדרות.",
   "Local computer access requires an app-managed local instance.":
     "גישה למחשב המקומי דורשת מופע מקומי שהאפליקציה מנהלת.",
   "Local server is unavailable": "השרת המקומי לא זמין",
@@ -80,11 +97,13 @@ export const HE_MESSAGES: Record<string, string> = {
   "Set up Anviq Agents": "הגדרת Anviq Agents",
   "Quit Anviq Agents": "יציאה מ-Anviq",
   "Welcome to Anviq Agents": "ברוכים הבאים ל-Anviq",
+  "This computer": "המחשב הזה",
   "Server address": "כתובת השרת",
   Headers: "כותרות",
   "Name: value": "שם: ערך",
   "Check connection": "בדיקת חיבור",
   Continue: "המשך",
+  Retry: "ניסיון חוזר",
   "Connecting…": "מתחבר…",
   "Checking…": "בודק…",
   "Anviq Agents answered at {url}.": "Anviq Agents הגיב בכתובת {url}.",
@@ -112,8 +131,6 @@ export const HE_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "לא ניתן היה להגיע לכתובת הזו.",
   "A connection attempt is already running.": "כבר מתבצע ניסיון חיבור.",
   "Could not open that server. {detail}": "לא ניתן היה לפתוח את השרת הזה. {detail}",
-  "Could not reconnect to the saved server. {detail}":
-    "לא ניתן היה להתחבר מחדש לשרת השמור. {detail}",
   "The server page did not become ready.": "דף השרת לא הגיע למצב מוכן.",
   "Page failed to load.": "טעינת הדף נכשלה.",
   "Renderer stopped ({reason}).": "תהליך העיבוד נעצר ({reason}).",
@@ -155,6 +172,8 @@ export const HE_MESSAGES: Record<string, string> = {
     "שירותי Anviq Agents לא הופעלו. יש לעיין בפלט שלמטה ולנסות שוב.",
   "The stack started but the web app did not answer. Retry, and check the output below.":
     "ה-Stack הופעל, אבל אפליקציית האינטרנט לא הגיבה. יש לנסות שוב ולעיין בפלט שלמטה.",
+  "Check that the desktop stack’s .env file is readable and no larger than 4 MiB, then retry.":
+    "יש לוודא שניתן לקרוא את קובץ ‎.env‎ של ה-Stack המקומי במחשב ושגודלו אינו עולה על ‎4 MiB‎, ואז לנסות שוב.",
   "Could not prepare the local stack. Retry.":
     "לא ניתן היה להכין את ה-Stack המקומי. כדאי לנסות שוב.",
   "Could not stop the local stack. Check that Docker is running, then try again.":
@@ -210,4 +229,35 @@ export const HE_MESSAGES: Record<string, string> = {
   "Restart Anviq Agents": "הפעלה מחדש של Anviq Agents",
   "Not Now": "לא עכשיו",
   "Restart Anviq Agents to finish setup": "הפעילו מחדש את Anviq Agents כדי להשלים את ההגדרה",
+  // Page apps
+  "Keep on Top": "השאר למעלה",
+  "Open in Anviq Agents": "פתח ב-Anviq",
+  "Uninstall…": "הסר התקנה…",
+  "Uninstall {name}?": "להסיר את {name}?",
+  Uninstall: "הסר התקנה",
+  "Allow {name} to ask its bot?": "לאפשר ל-{name} לשאול את הבוט שלו?",
+  "Allow {name} to show notifications?": "לאפשר ל-{name} להציג התראות?",
+  "{name} was removed.": "{name} הוסר.",
+  "Move to Trash": "העבר לפח",
+  "Can't read this part of the screen.": "לא ניתן לקרוא את החלק הזה של המסך.",
+  "Can't tell which window is on top here.": "לא ניתן לדעת איזה חלון נמצא למעלה כאן.",
+  "Password fields can't be picked.": "לא ניתן לבחור שדות סיסמה.",
+  "Picking isn't available on this desktop. Press Enter to ask without picking.":
+    "בחירה אינה זמינה בשולחן העבודה הזה. יש להקיש Enter כדי לשאול בלי לבחור.",
+  "Point and Ask": "הצבעה ושאלה",
+  "Region of {app}": "אזור מתוך {app}",
+  Screen: "מסך",
+  "Screen region": "אזור במסך",
+  "This looks like a password or key, so it can't be picked.":
+    "זה נראה כמו סיסמה או מפתח, לכן לא ניתן לבחור בו.",
+  "This window is private, so it can't be picked.": "החלון הזה פרטי, לכן לא ניתן לבחור בו.",
+  "To pick a region, allow Anviq Agents in System Settings > Privacy & Security > Screen Recording.":
+    "כדי לבחור אזור, יש לאשר את Anviq Agents בהגדרות מערכת > פרטיות ואבטחה > הקלטת מסך.",
+  "To pick, allow Anviq Agents in System Settings > Privacy & Security > Accessibility.":
+    "כדי לבחור, יש לאשר את Anviq Agents בהגדרות מערכת > פרטיות ואבטחה > נגישות.",
+  "Turn on accessibility support to pick.": "יש להפעיל תמיכה בנגישות כדי לבחור.",
+  "Can’t reach Anviq Agents Cloud": "לא ניתן להתחבר אל Anviq Agents Cloud",
+  "Can’t reach {host}": "לא ניתן להתחבר אל {host}",
+  "Reconnecting…": "מתחבר מחדש…",
+  "Switch server": "החלפת שרת",
 };

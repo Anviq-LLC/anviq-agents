@@ -1,5 +1,6 @@
 import type {
   CompatibleEndpointPreset,
+  ModelCatalogEntry,
   ModelOAuthSignInMode,
   ModelRoutingField,
   ThinkingLevel,
@@ -8,7 +9,7 @@ import {
   assertHeaderSafeApiKey,
   ConnectionSetupError,
   canonicalPiProviderId,
-  MODEL_KEY_REJECTED_ERROR,
+  DEFAULT_MODEL_CONTEXT_WINDOW,
   trimEndChars,
 } from "@anviq/contracts";
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -45,6 +46,8 @@ export type PiCatalogEntry = {
   recommended?: boolean;
   provider: string;
   providerName: string;
+  subscriptionName?: string;
+  subscriptionNameId?: string;
   id: string;
   label: string;
   billing: string;
@@ -53,6 +56,7 @@ export type PiCatalogEntry = {
   authHint?: string;
   subscription: boolean;
   signIn?: ModelOAuthSignInMode;
+  signInSetup?: ModelCatalogEntry["signInSetup"];
   reasoning?: boolean;
   thinkingLevels?: ThinkingLevel[];
   defaultCapabilities?: { images?: boolean; reasoning?: boolean; thinkingLevels?: ThinkingLevel[] };
@@ -148,27 +152,28 @@ export async function verifyCatalogProviderApiKey(
   // Public catalogs cannot establish key validity, so only a provider's own check can.
   const check = modelProviderDefinition(provider)?.keyCheck;
   if (!check) return;
+  const requestSignal = AbortSignal.any([
+    AbortSignal.timeout(MODEL_CONNECT_TIMEOUT_MS),
+    ...(signal ? [signal] : []),
+  ]);
   let response: Response;
   try {
     response = await fetchImpl(check.url, {
       headers: check.headers(input.apiKey.trim()),
       redirect: "error",
-      signal: AbortSignal.any([
-        AbortSignal.timeout(MODEL_CONNECT_TIMEOUT_MS),
-        ...(signal ? [signal] : []),
-      ]),
+      signal: requestSignal,
     });
   } catch {
     // Transport errors may contain the request's credential. Never forward them.
     if (signal?.aborted) throw new ConnectionSetupError(KEY_CHECK_CANCELLED);
     return;
   }
-  const rejected = await check.rejected(response);
+  const rejection = await check.rejection(response, requestSignal);
   void response.body?.cancel().catch(() => undefined);
-  if (rejected) {
-    throw new ConnectionSetupError(MODEL_KEY_REJECTED_ERROR);
-  }
   if (signal?.aborted) throw new ConnectionSetupError(KEY_CHECK_CANCELLED);
+  if (rejection) {
+    throw new ConnectionSetupError(rejection);
+  }
 }
 
 /**
@@ -284,6 +289,8 @@ function buildPiCatalog(): PiCatalogEntry[] {
       entries.push({
         provider: provider.id,
         providerName,
+        subscriptionName: definition?.subscriptionName,
+        subscriptionNameId: definition?.subscriptionNameId,
         id: model.id,
         recommended: isRecommendedCatalogModel(provider.id, model.id),
         label: catalogModelLabel(model.id, model.name, modelIds),
@@ -294,6 +301,7 @@ function buildPiCatalog(): PiCatalogEntry[] {
           provider.id === OPENAI_COMPATIBLE_PROVIDER_ID ? "Custom server" : signInMeta?.hint,
         subscription,
         signIn: signInMeta?.mode,
+        signInSetup: signInMeta?.setup,
         reasoning: Boolean(model.reasoning),
         thinkingLevels,
         // Compatibility metadata does not prove a model is served by a user's
@@ -330,7 +338,8 @@ function buildPiCatalog(): PiCatalogEntry[] {
       subscription: false,
       reasoning: true,
       thinkingLevels: ["off", "minimal", "low", "medium", "high"],
-      ...(catalogProbeBaseUrls.has("openrouter") ? { catalogProbe: true } : {}),
+      contextWindow: DEFAULT_MODEL_CONTEXT_WINDOW,
+      live: true,
       ...(modelProviderDefinition("openrouter")?.dataRetentionControl
         ? { dataRetentionControl: true as const }
         : {}),

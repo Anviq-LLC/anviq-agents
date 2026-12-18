@@ -1,3 +1,4 @@
+import { isRecord } from "@anviq/core";
 import type { Api, Model, SimpleStreamOptions } from "@earendil-works/pi-ai";
 
 // Google's documented marker for function calls whose original signature is unavailable:
@@ -37,8 +38,4 @@ export function withGoogleToolHistory(
       return replacement === undefined ? payload : replacement;
     },
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

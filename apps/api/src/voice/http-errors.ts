@@ -1,10 +1,10 @@
 import { VoiceAccountError } from "@anviq/adapter-kit";
-import { NoVoiceConfigured } from "@anviq/adapters";
+import { NoVoiceConfigured, VoiceProviderRefusedError } from "@anviq/adapters";
 import type { VoiceAccountErrorCode } from "@anviq/contracts";
 import { ConnectionSetupError } from "@anviq/contracts";
-import { ClientError } from "@anviq/core";
+import { ClientError, isAbortError, isTimeoutError } from "@anviq/core";
 import { IsolationError } from "@anviq/db";
-import { getLogger } from "@anviq/logging";
+import { getLogContext, getLogger } from "@anviq/logging";
 import { markExpectedFailure } from "@anviq/logging/hono";
 import { ORPCError } from "@orpc/server";
 import type { Context } from "hono";
@@ -24,8 +24,9 @@ export function voiceHttpError(c: Context, error: unknown) {
   }
   if (error instanceof ClientError) {
     const status = clientErrorStatus(error.kind);
-    // An outage the caller is told to wait out is still a failure to look at.
-    if (status >= 500) {
+    // An outage the caller is told to wait out is still a failure to look at, unless its thrower
+    // logged it as expected.
+    if (status >= 500 && !getLogContext()["error.expected"]) {
       getLogger().error("voice request unavailable", {
         route: c.req.path,
         reason: error.cause instanceof Error ? error.cause.name : error.kind,
@@ -54,6 +55,9 @@ export function voiceHttpError(c: Context, error: unknown) {
   getLogger().warn("voice request failed", {
     route: c.req.path,
     reason: error instanceof Error ? error.name : "unknown",
+    ...(error instanceof VoiceProviderRefusedError
+      ? { "provider.status": error.status, "provider.reason": error.reason }
+      : {}),
   });
   if (isVoiceProviderFailure(error)) markExpectedFailure();
   return c.json({ error: message }, 502);
@@ -64,8 +68,9 @@ export function isVoiceProviderFailure(error: unknown) {
   return (
     error instanceof Error &&
     (Object.getPrototypeOf(error) === Error.prototype ||
+      error instanceof VoiceProviderRefusedError ||
       error instanceof ConnectionSetupError ||
-      error.name === "AbortError" ||
-      error.name === "TimeoutError")
+      isAbortError(error) ||
+      isTimeoutError(error))
   );
 }

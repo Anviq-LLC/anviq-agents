@@ -1,4 +1,4 @@
-export type LayoutNode = { id: string; x: number; y: number };
+type LayoutNode = { id: string; x: number; y: number };
 
 /** Past this many notes the graph shows the best connected ones, which keeps layout instant. */
 export const GRAPH_MAX_NODES = 300;

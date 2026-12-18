@@ -7,17 +7,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createQueryRoot as createRoot } from "../../lib/query/query-root.test-support";
 
-vi.mock("@lingui/react/macro", () => {
-  const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
-    strings.flatMap((part, index) => [part, values[index] ?? ""]).join("");
-  return {
-    useLingui: () => ({ t, i18n: { locale: "en" } }),
-    Trans: ({ children }: { children?: ReactNode }) => children,
-    Plural: ({ value, one, other }: { value: number; one: string; other: string }) => (
-      <>{value === 1 ? one : other}</>
-    ),
-  };
-});
+const toastError = vi.hoisted(() => vi.fn());
 vi.mock("@anviq/ui-web", () => {
   const Button = ({
     variant: _variant,
@@ -29,6 +19,8 @@ vi.mock("@anviq/ui-web", () => {
   const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
     Button,
+    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+    toast: { error: toastError },
     Skeleton: (props: ComponentProps<"div">) => <div {...props} />,
     SectionHeading: Container,
     Card: Container,
@@ -48,6 +40,24 @@ vi.mock("@anviq/ui-web", () => {
     DialogDescription: Container,
     DialogHeader: Container,
     DialogTitle: Container,
+    Disclosure: ({
+      summary,
+      open,
+      onOpenChange,
+      children,
+    }: {
+      summary?: ReactNode;
+      open?: boolean;
+      onOpenChange?: (next: boolean) => void;
+      children?: ReactNode;
+    }) => (
+      <div>
+        <button type="button" onClick={() => onOpenChange?.(!open)}>
+          {summary}
+        </button>
+        {open ? children : null}
+      </div>
+    ),
     Select: Container,
     SelectContent: Container,
     SelectGroup: Container,
@@ -152,6 +162,7 @@ it("sends the panel's confirmations to the space it opened for", async () => {
   });
 
   // Another tab selects another organization while this panel stays open.
+  await vi.waitFor(() => expect(container.textContent).toContain("Hours by computer"));
   localStorage.setItem("anviq:space-id", "space-b");
   act(() => {
     window.dispatchEvent(new StorageEvent("storage", { key: "anviq:space-id" }));
@@ -199,6 +210,7 @@ it("acts on the window's space when another tab switched before the panel opened
     spaceId: "space-a",
   });
 
+  await vi.waitFor(() => expect(container.textContent).toContain("Start plan now"));
   await act(async () => {
     button(container, "Start plan now").click();
   });
@@ -241,11 +253,12 @@ it("opens the billing portal of the window's space, and says so when it cannot",
     await flush();
   });
 
+  await vi.waitFor(() => expect(container.textContent).toContain("Manage"));
   await act(async () => {
     button(container, "Manage").click();
     await flush();
   });
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe("Could not open billing");
+  expect(toastError).toHaveBeenCalledExactlyOnceWith("Could not open billing");
   expect(button(container, "Manage").disabled).toBe(false);
 
   portalFails = false;
@@ -254,11 +267,38 @@ it("opens the billing portal of the window's space, and says so when it cannot",
     await flush();
   });
   expect(assign).toHaveBeenCalledExactlyOnceWith("about:blank#portal");
-  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(toastError).toHaveBeenCalledOnce();
   expect(requests.filter(({ url }) => url.endsWith("/billing/portal"))).toEqual([
     expect.objectContaining({ spaceId: "space-a" }),
     expect.objectContaining({ spaceId: "space-a" }),
   ]);
+  act(() => root.unmount());
+  container.remove();
+});
+
+it("keeps showing loaded billing if a later refresh fails", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const client = createSpaceRpc("space-a");
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  root.queryClient.setDefaultOptions({ queries: { retry: false } });
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json({ json: { state: "active", canManage: false, hasCustomer: true, seats: 1 } }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  await act(async () => root.render(panel(client, "space-a")));
+  await vi.waitFor(() => expect(container.textContent).toContain("Active"));
+  fetch.mockResolvedValueOnce(Response.json({ json: { message: "down" } }, { status: 500 }));
+  await act(async () => {
+    await root.queryClient.refetchQueries();
+    await flush();
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(container.textContent).toContain("Active");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
   act(() => root.unmount());
   container.remove();
 });

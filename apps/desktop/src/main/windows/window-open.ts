@@ -1,13 +1,7 @@
 import { scryptSync } from "node:crypto";
 import { MCP_SIGNIN_WINDOW_PREFIX } from "@anviq/contracts";
 
-const OAUTH_POPUP_NAMES = new Set([
-  "anviq-app-connect",
-  "anviq-mcp-oauth",
-  "anviq-sso-oauth",
-  "anviq-model-oauth",
-  "anviq-plugin-connect",
-]);
+const OAUTH_POPUP_NAMES = new Set(["anviq-mcp-oauth", "anviq-sso-oauth", "anviq-model-oauth"]);
 
 /** A server id from a per-server MCP sign-in window name; null otherwise. */
 export function mcpOAuthPopupServerId(frameName: string): string | null {

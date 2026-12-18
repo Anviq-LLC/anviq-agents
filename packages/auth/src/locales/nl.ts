@@ -24,26 +24,8 @@ export const NL_MESSAGES: Record<string, string> = {
   "Your Anviq Agents confirmation code": "Je bevestigingscode voor Anviq Agents",
   "Enter this code in Anviq Agents to confirm it's you:":
     "Voer deze code in Anviq Agents in om te bevestigen dat jij het bent:",
-  "Welcome to Anviq Agents": "Welkom bij Anviq Agents",
-  "Welcome to Anviq Agents. The people who get the most out of it do three things:":
-    "Welkom bij Anviq Agents. Wie er het meest uit haalt, doet drie dingen:",
-  "Get the apps": "Download de apps",
-  "Anviq Agents runs on {platforms}, so your bots can reach you wherever you are.":
-    "Anviq Agents werkt op {platforms}, zodat je bots je overal kunnen bereiken.",
-  "Join the community": "Word lid van de community",
-  "See what others are building, get help fast, and tell us what to build next on {discord}.":
-    "Zie wat anderen bouwen, krijg snel hulp en vertel ons op {discord} wat we hierna moeten bouwen.",
-  "Star us on GitHub": "Geef ons een ster op GitHub",
-  "Anviq Agents is open source. {star} helps more people find it.":
-    "Anviq Agents is open source. {star} helpt meer mensen het te vinden.",
-  "A star on GitHub": "Een ster op GitHub",
-  "Questions? Just reply. I read every one.": "Vragen? Antwoord gewoon. Ik lees elk bericht.",
   Unsubscribe: "Afmelden",
-  "Invite a friend": "Nodig een vriend uit",
-  "Invite a friend to Anviq Agents: they get {weeks} weeks free, and you earn a free month when they start a qualifying subscription with a new card.":
-    "Nodig een vriend uit voor Anviq Agents: die krijgt {weeks} weken gratis, en jij verdient een gratis maand zodra die met een nieuwe kaart een geldig abonnement start.",
   "Open Anviq Agents": "Open Anviq Agents",
-  "and choose Invite friends for your link.": "en kies Vrienden uitnodigen voor je link.",
   "We received your Anviq Agents plugin": "We hebben je Anviq-plug-in ontvangen",
   "Thanks for submitting a plugin to the Anviq Agents marketplace.":
     "Bedankt voor het insturen van een plug-in voor de Anviq-marketplace.",
@@ -86,17 +68,4 @@ export const NL_MESSAGES: Record<string, string> = {
     "{inviter} heeft je uitgenodigd om lid te worden van {space} op Anviq Agents.",
   "Join {space}": "Word lid van {space}",
   "This invitation expires in 7 days.": "Deze uitnodiging verloopt over 7 dagen.",
-  "Connect a model to start using Anviq Agents":
-    "Verbind een model om Anviq Agents te gaan gebruiken",
-  "Your Anviq Agents plan has started, but your bots can't reply until a model is connected.":
-    "Je Anviq-abonnement is gestart, maar je bots kunnen pas antwoorden als er een model is verbonden.",
-  "Sign in with your {subscriptions} subscription, or paste an API key.":
-    "Log in met je abonnement op {subscriptions} of plak een API-sleutel.",
-  "Connect a model": "Model verbinden",
-  "Bring your old assistant to Anviq Agents": "Neem je oude assistent mee naar Anviq Agents",
-  "Already set up an assistant in {assistants}? Anviq Agents can bring over its instructions, memory, skills and routines as a new bot, so you don't start again.":
-    "Heb je al een assistent ingesteld in {assistants}? Anviq Agents kan de instructies, het geheugen, de skills en de routines overnemen als een nieuwe bot, zodat je niet opnieuw begint.",
-  "It works for any other assistant too: send it one prompt and paste its reply.":
-    "Het werkt ook met elke andere assistent: stuur één prompt en plak het antwoord.",
-  "Import an agent": "Een agent importeren",
 };

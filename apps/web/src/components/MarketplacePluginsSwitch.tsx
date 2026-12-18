@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { useSave, useSpaceQueries } from "../lib/query/query";
 import { errorText } from "../lib/query/user-error";
+import { Notice } from "./Notice";
 import { SettingsGroup, SettingsRow } from "./settings/SettingsRows";
 
 /** Whether Connect apps lists marketplace plugins beyond the apps a connected provider offers. */
@@ -37,11 +38,7 @@ export function MarketplacePluginsSwitch() {
           }
         />
       </SettingsGroup>
-      {save.error ? (
-        <p role="alert" className="text-body-sm text-destructive">
-          {errorText(save.error)}
-        </p>
-      ) : null}
+      {save.error ? <Notice tone="error">{errorText(save.error)}</Notice> : null}
     </div>
   );
 }

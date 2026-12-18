@@ -1,6 +1,7 @@
 import { organizationInvitationEmail } from "@anviq/auth";
 import {
   acceptOrganizationInvitation,
+  addOrganizationAllowedDomain,
   cancelOrganizationInvitation,
   createOrganizationForUser,
   createOrganizationInvitation,
@@ -17,6 +18,8 @@ import {
   proposeCompanyMemory,
   readCompanyMemory,
   recordAuditEvent,
+  recordAuditEventInTransaction,
+  removeOrganizationAllowedDomain,
   renameOrganization,
   revokeOrganizationMember,
   runAsSystem,
@@ -30,6 +33,7 @@ import { invitationRecipientKey, sendInvitationEmail } from "../email/invitation
 import type { RouterDeps } from "../router.js";
 import { afterSpaceDeparture } from "../spaces/space-departure.js";
 import type { RouterContext } from "./context.js";
+import { organizationVaultRoutes } from "./organization-vault.js";
 
 function invitationUrl(deps: RouterDeps, invitationId: string): string {
   return new URL(`/join/${invitationId}`, deps.env.webOrigin).toString();
@@ -37,8 +41,29 @@ function invitationUrl(deps: RouterDeps, invitationId: string): string {
 
 export function organizationsRoutes(ctx: RouterContext) {
   const { deps, authed } = ctx;
+
+  /** Adds or removes one allowed email domain, and signals a real change. */
+  function changeAllowedDomain(
+    operation: "add" | "remove",
+    userId: string,
+    input: { organizationId: string; domain: string },
+  ) {
+    const change =
+      operation === "add" ? addOrganizationAllowedDomain : removeOrganizationAllowedDomain;
+    return runAsSystem("change an organization's allowed email domains", async () => {
+      const saved = await change(deps.prisma, {
+        ...input,
+        userId,
+        recordAudit: recordAuditEventInTransaction,
+      });
+      if (saved.changed) void deps.events?.publishOrganizationChange?.(input.organizationId);
+      return { allowedDomains: saved.allowedDomains };
+    });
+  }
+
   return {
     organizations: {
+      vault: organizationVaultRoutes(ctx),
       list: authed.organizations.list.handler(({ context }) =>
         runAsSystem("list the organizations a user belongs to", () =>
           listMemberOrganizations(deps.prisma, context.actor),
@@ -123,6 +148,12 @@ export function organizationsRoutes(ctx: RouterContext) {
             return { ok: true as const };
           }),
         ),
+        addAllowedDomain: authed.organizations.members.addAllowedDomain.handler(
+          ({ context, input }) => changeAllowedDomain("add", context.actor.userId, input),
+        ),
+        removeAllowedDomain: authed.organizations.members.removeAllowedDomain.handler(
+          ({ context, input }) => changeAllowedDomain("remove", context.actor.userId, input),
+        ),
         remove: authed.organizations.members.remove.handler(({ context, input }) =>
           runAsSystem("remove someone from an organization", async () => {
             const ref = {
@@ -140,7 +171,7 @@ export function organizationsRoutes(ctx: RouterContext) {
                 deps.billing?.syncSeats(input.organizationId),
               );
               await leaveOrganizationSpaces(
-                deps.prisma,
+                deps,
                 {
                   organizationId: input.organizationId,
                   userId: input.userId,

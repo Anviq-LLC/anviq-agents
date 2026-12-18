@@ -1,16 +1,16 @@
 import { MEMORY_NOTE_MAX_BYTES, normalizeMemoryPath } from "./memory-path.js";
 
-export const MEMORY_IMPORT_MAX_FILES = 2000;
+const MEMORY_IMPORT_MAX_FILES = 2000;
 /** One request carries at most this many notes; larger vaults are sent in several. */
 export const MEMORY_IMPORT_BATCH = 100;
 /** One request carries at most this many bytes of notes. */
 export const MEMORY_IMPORT_BATCH_BYTES = 4 * 1024 * 1024;
 /** One import takes at most this many bytes of notes in all. */
-export const MEMORY_IMPORT_MAX_BYTES = 40 * 1024 * 1024;
+const MEMORY_IMPORT_MAX_BYTES = 40 * 1024 * 1024;
 
 /** `unread` marks a file the picker skipped (too big, or past the archive limit): it has no text. */
 export type NoteImportFile = { path: string; content: string; unread?: boolean };
-export type NoteImportRejection = {
+type NoteImportRejection = {
   path: string;
   reason: "not-note" | "too-large" | "unsafe-path" | "reserved" | "too-many" | "duplicate";
 };

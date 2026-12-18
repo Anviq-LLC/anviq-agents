@@ -1,5 +1,6 @@
 import type { AgentToolResultContent } from "@anviq/adapter-kit";
 import { AttachmentValidationError, decodeAttachmentBase64 } from "@anviq/core";
+import { imageHeaderDimensions } from "../media/image-dimensions.js";
 import { detectImageMimeType } from "../media/image-mime-type.js";
 import { MCP_IMAGE_ATTACHED, MCP_IMAGE_NOT_ATTACHED } from "./mcp-result-images.prompt.js";
 
@@ -15,17 +16,22 @@ export function liftMcpResultImages(result: unknown): {
   result: unknown;
   images: ToolResultImage[];
 } {
-  const record = result as { content?: unknown } | null;
-  if (!Array.isArray(record?.content) || !record.content.some(isImagePart))
-    return { result, images: [] };
   const images: ToolResultImage[] = [];
-  const content = record.content.map((part) => {
-    if (!isImagePart(part)) return part;
-    const image = toolResultImage(part.data);
+  const mapped = mapMcpResultImageData(result, (data) => {
+    const image = toolResultImage(data);
     if (image) images.push(image);
-    return { ...part, data: image ? MCP_IMAGE_ATTACHED : MCP_IMAGE_NOT_ATTACHED };
+    return image ? MCP_IMAGE_ATTACHED : MCP_IMAGE_NOT_ATTACHED;
   });
-  return { result: { ...record, content }, images };
+  return { result: mapped, images };
+}
+
+export function mapMcpResultImageData(result: unknown, mapData: (data: string) => string): unknown {
+  const record = result as { content?: unknown } | null;
+  if (!Array.isArray(record?.content) || !record.content.some(isImagePart)) return result;
+  const content = record.content.map((part) =>
+    isImagePart(part) ? { ...part, data: mapData(part.data) } : part,
+  );
+  return { ...record, content };
 }
 
 function isImagePart(part: unknown): part is { type: "image"; data: string } {
@@ -37,7 +43,7 @@ function isImagePart(part: unknown): part is { type: "image"; data: string } {
  * The bytes decide the format, not the server's label. Malformed base64 is dropped here because a
  * provider rejects the whole request for it, which would fail every later turn that carries it.
  */
-function toolResultImage(data: string): ToolResultImage | undefined {
+export function toolResultImage(data: string): ToolResultImage | undefined {
   const base64 = data.trim();
   let bytes: Uint8Array;
   try {
@@ -47,7 +53,18 @@ function toolResultImage(data: string): ToolResultImage | undefined {
     throw error;
   }
   const mimeType = detectImageMimeType(bytes);
-  return mimeType === "image/png" || mimeType === "image/jpeg"
-    ? { type: "image", data: base64, mimeType }
-    : undefined;
+  if (mimeType !== "image/png" && mimeType !== "image/jpeg") return undefined;
+  return isStillImage(base64, mimeType) ? { type: "image", data: base64, mimeType } : undefined;
+}
+
+/**
+ * Only a single frame whose header gives a usable size: an unreadable header is budgeted by its
+ * bytes, and a declared animation by its frame count, either of which the server can inflate past
+ * the whole context window.
+ */
+function isStillImage(base64: string, mimeType: string): boolean {
+  const dimensions = imageHeaderDimensions(base64, mimeType);
+  if (!dimensions) return false;
+  const [width, height, frames] = dimensions;
+  return frames === 1 && Number.isSafeInteger(width * height);
 }

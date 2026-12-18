@@ -4,9 +4,18 @@ export const RU_MESSAGES: Record<string, string> = {
   "Computer Access…": "Доступ к компьютеру…",
   "Revoke Local Computer Access": "Отозвать доступ к локальному компьютеру",
   "Change Anviq Agents Server…": "Сменить сервер Anviq Agents…",
+  "Switch Server": "Сменить сервер",
+  "Open Server in New Window": "Открыть сервер в новом окне",
+  "Add Server…": "Добавить сервер…",
   "Hide {name}": "Скрыть {name}",
   "Hide Others": "Скрыть остальные",
   "Show All": "Показать все",
+  "Quick Ask": "Быстрый вопрос",
+  "Open Anviq Agents": "Открыть Anviq Agents",
+  "Recent Bots": "Недавние боты",
+  "{name}, unread": "{name}, не прочитано",
+  "1 unread chat": "1 непрочитанный чат",
+  "{count} unread chats": "Непрочитанных чатов: {count}",
   "Quit {name}": "Завершить {name}",
   "Quit and Stop Bots": "Выйти и остановить ботов",
   File: "Файл",
@@ -17,6 +26,7 @@ export const RU_MESSAGES: Record<string, string> = {
   Redo: "Повторить",
   Cut: "Вырезать",
   Copy: "Скопировать",
+  "Copy Link Address": "Копировать адрес ссылки",
   Paste: "Вставить",
   "Paste and Match Style": "Вставить и согласовать стиль",
   Delete: "Удалить",
@@ -61,14 +71,22 @@ export const RU_MESSAGES: Record<string, string> = {
   "The update could not be completed. Try again later.":
     "Не удалось завершить обновление. Повторите попытку позже.",
   "Could not reach the update server.": "Не удалось связаться с сервером обновлений.",
+  "Let your voice provider read and control {app} while you talk?":
+    "Разрешить поставщику голосовых услуг читать содержимое приложения {app} и управлять им во время разговора?",
+  "It will receive your audio and window text, and may see images of the whole app window.":
+    "Поставщик получит аудио и текст из окна и может увидеть снимки всего окна приложения.",
+  "Start live control": "Начать управление в реальном времени",
   "Allow local computer access?": "Разрешить доступ к локальному компьютеру?",
   "Allow bots to use this computer?": "Разрешить ботам использовать этот компьютер?",
+  "Let a bot browse through this computer?":
+    "Разрешить боту работать в интернете через этот компьютер?",
+  "Approved sites": "Разрешённые сайты",
   Cancel: "Отменить",
   Allow: "Разрешить",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":
     "Боты на {host} смогут выполнять команды, читать и изменять файлы и открывать приложения с правами вашей учётной записи. Отозвать доступ можно в настройках.",
-  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access from the app menu.":
-    "Боты на этом локальном экземпляре смогут выполнять команды, читать и изменять файлы и открывать приложения с правами вашей учётной записи. Отозвать доступ можно в меню приложения.",
+  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can turn it off in Settings.":
+    "Боты на этом локальном экземпляре смогут выполнять команды, читать и изменять файлы и открывать приложения с правами вашей учётной записи. Отключить это можно в настройках.",
   "Local computer access requires an app-managed local instance.":
     "Для доступа к локальному компьютеру нужен локальный экземпляр, которым управляет приложение.",
   "Local server is unavailable": "Локальный сервер недоступен",
@@ -83,11 +101,13 @@ export const RU_MESSAGES: Record<string, string> = {
   "Set up Anviq Agents": "Настройка Anviq Agents",
   "Quit Anviq Agents": "Завершить Anviq Agents",
   "Welcome to Anviq Agents": "Добро пожаловать в Anviq Agents",
+  "This computer": "Этот компьютер",
   "Server address": "Адрес сервера",
   Headers: "Заголовки",
   "Name: value": "Имя: значение",
   "Check connection": "Проверить подключение",
   Continue: "Продолжить",
+  Retry: "Повторить",
   "Connecting…": "Подключение…",
   "Checking…": "Проверка…",
   "Anviq Agents answered at {url}.": "Anviq Agents ответил по адресу {url}.",
@@ -117,8 +137,6 @@ export const RU_MESSAGES: Record<string, string> = {
   "Could not reach that address.": "Не удалось связаться с этим адресом.",
   "A connection attempt is already running.": "Попытка подключения уже выполняется.",
   "Could not open that server. {detail}": "Не удалось открыть этот сервер. {detail}",
-  "Could not reconnect to the saved server. {detail}":
-    "Не удалось снова подключиться к сохранённому серверу. {detail}",
   "The server page did not become ready.": "Страница сервера так и не стала готова.",
   "Page failed to load.": "Не удалось загрузить страницу.",
   "Renderer stopped ({reason}).": "Процесс отрисовки остановился ({reason}).",
@@ -161,6 +179,8 @@ export const RU_MESSAGES: Record<string, string> = {
     "Службы Anviq Agents не запустились. Посмотрите вывод ниже и повторите попытку.",
   "The stack started but the web app did not answer. Retry, and check the output below.":
     "Стек запущен, но веб-приложение не ответило. Повторите попытку и посмотрите вывод ниже.",
+  "Check that the desktop stack’s .env file is readable and no larger than 4 MiB, then retry.":
+    "Проверьте, что файл .env локального стека настольного приложения доступен для чтения и его размер не превышает 4 МиБ. Затем повторите попытку.",
   "Could not prepare the local stack. Retry.":
     "Не удалось подготовить локальный стек. Повторите попытку.",
   "Could not stop the local stack. Check that Docker is running, then try again.":
@@ -216,4 +236,36 @@ export const RU_MESSAGES: Record<string, string> = {
   "Restart Anviq Agents": "Перезапустить Anviq Agents",
   "Not Now": "Не сейчас",
   "Restart Anviq Agents to finish setup": "Перезапустите Anviq Agents, чтобы завершить настройку",
+  // Page apps
+  "Keep on Top": "Поверх всех окон",
+  "Open in Anviq Agents": "Открыть в Anviq Agents",
+  "Uninstall…": "Удалить…",
+  "Uninstall {name}?": "Удалить {name}?",
+  Uninstall: "Удалить",
+  "Allow {name} to ask its bot?": "Разрешить {name} задавать вопросы своему боту?",
+  "Allow {name} to show notifications?": "Разрешить {name} показывать уведомления?",
+  "{name} was removed.": "{name} удалено.",
+  "Move to Trash": "Переместить в Корзину",
+  "Can't read this part of the screen.": "Не удаётся прочитать эту часть экрана.",
+  "Can't tell which window is on top here.": "Не удаётся определить, какое окно здесь сверху.",
+  "Password fields can't be picked.": "Поля паролей выбрать нельзя.",
+  "Picking isn't available on this desktop. Press Enter to ask without picking.":
+    "Выбор недоступен на этом рабочем столе. Нажмите Enter, чтобы спросить без выбора.",
+  "Point and Ask": "Указать и спросить",
+  "Region of {app}": "Область {app}",
+  Screen: "Экран",
+  "Screen region": "Область экрана",
+  "This looks like a password or key, so it can't be picked.":
+    "Похоже на пароль или ключ, поэтому это нельзя выбрать.",
+  "This window is private, so it can't be picked.": "Это окно личное, поэтому его нельзя выбрать.",
+  "To pick a region, allow Anviq Agents in System Settings > Privacy & Security > Screen Recording.":
+    "Чтобы выбрать область, разрешите Anviq Agents в Системные настройки > Конфиденциальность и безопасность > Запись экрана.",
+  "To pick, allow Anviq Agents in System Settings > Privacy & Security > Accessibility.":
+    "Чтобы выбирать, разрешите Anviq Agents в Системные настройки > Конфиденциальность и безопасность > Универсальный доступ.",
+  "Turn on accessibility support to pick.":
+    "Включите поддержку специальных возможностей, чтобы выбирать.",
+  "Can’t reach Anviq Agents Cloud": "Не удаётся подключиться к Anviq Agents Cloud",
+  "Can’t reach {host}": "Не удаётся подключиться к {host}",
+  "Reconnecting…": "Повторное подключение…",
+  "Switch server": "Сменить сервер",
 };

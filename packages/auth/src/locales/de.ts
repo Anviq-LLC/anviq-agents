@@ -25,27 +25,8 @@ export const DE_MESSAGES: Record<string, string> = {
   "Your Anviq Agents confirmation code": "Dein Bestätigungscode für Anviq Agents",
   "Enter this code in Anviq Agents to confirm it's you:":
     "Gib diesen Code in Anviq Agents ein, um zu bestätigen, dass du es bist:",
-  "Welcome to Anviq Agents": "Willkommen bei Anviq Agents",
-  "Welcome to Anviq Agents. The people who get the most out of it do three things:":
-    "Willkommen bei Anviq Agents. Wer das meiste aus Anviq Agents herausholt, macht drei Dinge:",
-  "Get the apps": "Hol dir die Apps",
-  "Anviq Agents runs on {platforms}, so your bots can reach you wherever you are.":
-    "Anviq Agents läuft auf {platforms}, damit deine Bots dich überall erreichen.",
-  "Join the community": "Werde Teil der Community",
-  "See what others are building, get help fast, and tell us what to build next on {discord}.":
-    "Sieh, was andere bauen, bekomm schnell Hilfe und sag uns auf {discord}, was wir als Nächstes bauen sollen.",
-  "Star us on GitHub": "Gib uns einen Stern auf GitHub",
-  "Anviq Agents is open source. {star} helps more people find it.":
-    "Anviq Agents ist Open Source. {star} hilft mehr Menschen, es zu finden.",
-  "A star on GitHub": "Ein Stern auf GitHub",
-  "Questions? Just reply. I read every one.": "Fragen? Antworte einfach. Ich lese jede Nachricht.",
   Unsubscribe: "Abmelden",
-  "Invite a friend": "Lade einen Freund ein",
-  "Invite a friend to Anviq Agents: they get {weeks} weeks free, and you earn a free month when they start a qualifying subscription with a new card.":
-    "Lade einen Freund zu Anviq Agents ein: Er bekommt {weeks} Wochen gratis, und du erhältst einen Gratismonat, wenn er ein qualifizierendes Abo mit einer neuen Karte abschließt.",
   "Open Anviq Agents": "Öffne Anviq Agents",
-  "and choose Invite friends for your link.":
-    "und wähle „Freunde einladen“, um deinen Link zu erhalten.",
   "We received your Anviq Agents plugin": "Wir haben dein Anviq-Plugin erhalten",
   "Thanks for submitting a plugin to the Anviq Agents marketplace.":
     "Danke, dass du ein Plugin für den Anviq-Marktplatz eingereicht hast.",
@@ -89,17 +70,4 @@ export const DE_MESSAGES: Record<string, string> = {
     "{inviter} hat dich eingeladen, {space} auf Anviq Agents beizutreten.",
   "Join {space}": "{space} beitreten",
   "This invitation expires in 7 days.": "Diese Einladung läuft in 7 Tagen ab.",
-  "Connect a model to start using Anviq Agents":
-    "Verbinde ein Modell, um mit Anviq Agents loszulegen",
-  "Your Anviq Agents plan has started, but your bots can't reply until a model is connected.":
-    "Dein Anviq-Tarif läuft, aber deine Bots können erst antworten, wenn ein Modell verbunden ist.",
-  "Sign in with your {subscriptions} subscription, or paste an API key.":
-    "Melde dich mit deinem Abo von {subscriptions} an oder füge einen API-Schlüssel ein.",
-  "Connect a model": "Modell verbinden",
-  "Bring your old assistant to Anviq Agents": "Bring deinen bisherigen Assistenten zu Anviq Agents",
-  "Already set up an assistant in {assistants}? Anviq Agents can bring over its instructions, memory, skills and routines as a new bot, so you don't start again.":
-    "Hast du schon einen Assistenten in {assistants} eingerichtet? Anviq Agents kann seine Anweisungen, sein Gedächtnis, seine Skills und Routinen als neuen Bot übernehmen, damit du nicht von vorn anfängst.",
-  "It works for any other assistant too: send it one prompt and paste its reply.":
-    "Das geht auch mit jedem anderen Assistenten: Schick ihm einen Prompt und füge seine Antwort ein.",
-  "Import an agent": "Agenten importieren",
 };

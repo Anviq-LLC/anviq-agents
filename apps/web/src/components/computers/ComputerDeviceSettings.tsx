@@ -2,18 +2,20 @@ import type {
   AnviqDesktop,
   DeviceAccessPermissions,
   DevicePermissionPatch,
-  UserDeviceSummary,
+  UserDeviceList,
 } from "@anviq/contracts";
 import { secureHttpOrigin } from "@anviq/contracts/network-host";
-import { Button, Label, Switch } from "@anviq/ui-web";
+import { Button, toast } from "@anviq/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { useCallback, useEffect, useId, useState } from "react";
 import { listUserDevices, removeUserDevice } from "../../lib/auth/user-devices";
 import { desktopBridge } from "../../lib/platform/desktop";
-import { useSave } from "../../lib/query/query";
+import { useQueryUserId, useSave } from "../../lib/query/query";
 import { rpc } from "../../lib/query/rpc";
-import { SettingsGroup, SettingsRow } from "../settings/SettingsRows";
+import { errorText } from "../../lib/query/user-error";
+import { Notice } from "../Notice";
+import { SettingsGroup, SettingsRow, SettingsSwitchRow } from "../settings/SettingsRows";
 
 type ThisComputer = {
   allowed: boolean;
@@ -55,95 +57,105 @@ function plainHttpDesktop(desktop: AnviqDesktop | undefined): boolean {
   return secureHttpOrigin(window.location.origin) === null;
 }
 
+/** The computers and phones paired to this account; devices belong to the user, not to a Space. */
+export function userDevicesQuery(userId: string | null) {
+  return queryOptions({
+    queryKey: [`user:${userId ?? ""}`, "userDevices"],
+    queryFn: (): Promise<UserDeviceList> => listUserDevices(),
+  });
+}
+
+function thisComputerQuery(userId: string | null) {
+  const desktop = desktopBridge();
+  return queryOptions({
+    queryKey: [`user:${userId ?? ""}`, "thisComputer"],
+    queryFn: () => thisComputerAccess(desktop),
+    enabled: Boolean(desktop?.device || desktop?.computer?.managesHostChoice),
+  });
+}
+
+/**
+ * The switch that lets bots use this computer, or null where this window cannot offer it. A failed
+ * read keeps the last known switch rather than hiding it.
+ */
+export function useThisComputer() {
+  const userId = useQueryUserId();
+  const query = thisComputerQuery(userId);
+  const read = useQuery(query);
+  return {
+    thisComputer: read.data ?? null,
+    // A window with no desktop app never asks, so only a read in flight counts as loading.
+    thisComputerPending: read.isLoading,
+    plainHttp: plainHttpDesktop(desktopBridge()),
+    queryKey: query.queryKey,
+  };
+}
+
 export function ComputerDeviceSettings() {
   const { t } = useLingui();
-  const desktop = desktopBridge();
-  const plainHttp = plainHttpDesktop(desktop);
-  const [devices, setDevices] = useState<UserDeviceSummary[]>([]);
-  const [thisComputer, setThisComputer] = useState<ThisComputer | null>(null);
-  const switchId = useId();
-  const shellSwitchId = useId();
-  const screenSwitchId = useId();
-  const controlSwitchId = useId();
-
-  const load = useCallback(async () => {
-    const [listed, local] = await Promise.all([
-      listUserDevices().catch(() => null),
-      // A failed profile read keeps the last known switch rather than hiding it.
-      thisComputerAccess(desktop).catch(() => undefined),
-    ]);
-    if (listed) setDevices(listed);
-    if (local !== undefined) setThisComputer(local);
-  }, [desktop]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const {
+    thisComputer,
+    thisComputerPending,
+    plainHttp,
+    queryKey: thisComputerKey,
+  } = useThisComputer();
+  const queryClient = useQueryClient();
+  const userId = useQueryUserId();
+  const devicesQuery = userDevicesQuery(userId);
+  const devicesRead = useQuery(devicesQuery);
+  const devices = devicesRead.data?.devices ?? [];
+  const phones = devicesRead.data?.phones ?? [];
+  const devicesFailed = !devicesRead.data && devicesRead.isError;
 
   // Neither change goes through the API: one is the desktop app's, the other a device route.
   const change = useSave({
     save: async ({ action }: { action: () => Promise<unknown>; failure: string }) => {
-      try {
-        await action();
-      } finally {
-        await load();
-      }
+      await action();
+    },
+    stale: [devicesQuery.queryKey, thisComputerKey],
+    // A failed removal or pairing may still have changed something, so both are read again.
+    onFailed: (error, { failure }) => {
+      toast.error(errorText(error, failure));
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: devicesQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: thisComputerKey }),
+      ]);
     },
   });
   const pending = change.pending;
 
-  if (devices.length === 0 && !thisComputer && !plainHttp) return null;
-
   return (
-    <SettingsGroup title={<Trans>Computers</Trans>} data-testid="computer-devices">
+    <SettingsGroup title={<Trans>Your devices</Trans>} data-testid="computer-devices">
       {plainHttp ? (
         <p className="px-4 py-3 text-body-sm text-muted-foreground">
           <Trans>Plain HTTP does not pair this computer. Use HTTPS, or a loopback server.</Trans>
         </p>
       ) : thisComputer ? (
         <>
-          <SettingsRow
-            label={
-              <Label htmlFor={switchId} className="text-body font-normal text-foreground">
-                <Trans>Let bots use this computer</Trans>
-              </Label>
-            }
-            control={
-              <Switch
-                id={switchId}
-                data-testid="this-computer-toggle"
-                checked={thisComputer.allowed}
-                disabled={pending}
-                onCheckedChange={(allowed) =>
-                  change.run({
-                    action: () => thisComputer.setAllowed(allowed),
-                    failure: t`Could not change`,
-                  })
-                }
-              />
+          <SettingsSwitchRow
+            label={<Trans>Let bots use this computer</Trans>}
+            data-testid="this-computer-toggle"
+            checked={thisComputer.allowed}
+            disabled={pending}
+            onCheckedChange={(allowed) =>
+              change.run({
+                action: () => thisComputer.setAllowed(allowed),
+                failure: t`Could not change`,
+              })
             }
           />
           {thisComputer.allowed && thisComputer.permissions && thisComputer.setPermissions ? (
             <>
-              <SettingsRow
-                label={
-                  <Label htmlFor={shellSwitchId} className="text-body font-normal text-foreground">
-                    <Trans>Terminal & files</Trans>
-                  </Label>
-                }
-                control={
-                  <Switch
-                    id={shellSwitchId}
-                    data-testid="this-computer-shell-toggle"
-                    checked={thisComputer.permissions.shell}
-                    disabled={pending}
-                    onCheckedChange={(shell) =>
-                      change.run({
-                        action: () => thisComputer.setPermissions!({ shell }),
-                        failure: t`Could not change`,
-                      })
-                    }
-                  />
+              <SettingsSwitchRow
+                label={<Trans>Terminal & files</Trans>}
+                data-testid="this-computer-shell-toggle"
+                checked={thisComputer.permissions.shell}
+                disabled={pending}
+                onCheckedChange={(shell) =>
+                  change.run({
+                    action: () => thisComputer.setPermissions!({ shell }),
+                    failure: t`Could not change`,
+                  })
                 }
               />
               {thisComputer.permissions.shell && thisComputer.pickFolder ? (
@@ -199,54 +211,60 @@ export function ComputerDeviceSettings() {
                   }
                 />
               ) : null}
-              <SettingsRow
-                label={
-                  <Label htmlFor={screenSwitchId} className="text-body font-normal text-foreground">
-                    <Trans>See screen</Trans>
-                  </Label>
-                }
-                control={
-                  <Switch
-                    id={screenSwitchId}
-                    data-testid="this-computer-screen-toggle"
-                    checked={thisComputer.permissions.screen}
-                    disabled={pending}
-                    onCheckedChange={(screen) =>
-                      change.run({
-                        action: () => thisComputer.setPermissions!({ screen }),
-                        failure: t`Could not change`,
-                      })
-                    }
-                  />
+              <SettingsSwitchRow
+                label={<Trans>See screen</Trans>}
+                data-testid="this-computer-screen-toggle"
+                checked={thisComputer.permissions.screen}
+                disabled={pending}
+                onCheckedChange={(screen) =>
+                  change.run({
+                    action: () => thisComputer.setPermissions!({ screen }),
+                    failure: t`Could not change`,
+                  })
                 }
               />
-              <SettingsRow
-                label={
-                  <Label
-                    htmlFor={controlSwitchId}
-                    className="text-body font-normal text-foreground"
-                  >
-                    <Trans>Control mouse & keyboard</Trans>
-                  </Label>
-                }
-                control={
-                  <Switch
-                    id={controlSwitchId}
-                    data-testid="this-computer-control-toggle"
-                    checked={thisComputer.permissions.control}
-                    disabled={pending}
-                    onCheckedChange={(control) =>
-                      change.run({
-                        action: () => thisComputer.setPermissions!({ control }),
-                        failure: t`Could not change`,
-                      })
-                    }
-                  />
+              <SettingsSwitchRow
+                label={<Trans>Control mouse & keyboard</Trans>}
+                data-testid="this-computer-control-toggle"
+                checked={thisComputer.permissions.control}
+                disabled={pending}
+                onCheckedChange={(control) =>
+                  change.run({
+                    action: () => thisComputer.setPermissions!({ control }),
+                    failure: t`Could not change`,
+                  })
                 }
               />
             </>
           ) : null}
         </>
+      ) : null}
+      {devicesFailed ? (
+        <div className="px-4 py-3">
+          <Notice tone="error">
+            <Trans>Could not load</Trans>
+            <Button
+              variant="secondary"
+              size="xs"
+              className="ms-2"
+              disabled={devicesRead.isFetching}
+              onClick={() => void devicesRead.refetch()}
+            >
+              <Trans>Retry</Trans>
+            </Button>
+          </Notice>
+        </div>
+      ) : null}
+      {/* Only once the list has answered, so loading never looks like having none. */}
+      {devicesRead.isSuccess &&
+      devices.length === 0 &&
+      phones.length === 0 &&
+      !thisComputerPending &&
+      !thisComputer &&
+      !plainHttp ? (
+        <p className="px-4 py-3 text-body-sm text-muted-foreground">
+          <Trans>Sign in to the desktop app on a computer to let your bots use it.</Trans>
+        </p>
       ) : null}
       {devices.map((device) => (
         <SettingsRow
@@ -269,11 +287,10 @@ export function ComputerDeviceSettings() {
           }
           control={
             <Button
-              variant="ghost"
-              size="icon-sm"
+              variant="destructive-ghost"
+              size="icon"
               aria-label={t`Remove ${device.name}`}
               disabled={pending}
-              className="text-destructive hover:text-destructive"
               onClick={() =>
                 change.run({
                   action: () => removeUserDevice(device.deviceId),
@@ -286,11 +303,35 @@ export function ComputerDeviceSettings() {
           }
         />
       ))}
-      {change.error ? (
-        <p role="alert" className="px-4 py-3 text-body-sm text-destructive">
-          {change.input?.failure}
-        </p>
-      ) : null}
+      {phones.map((phone) => (
+        <SettingsRow
+          key={phone.deviceId}
+          label={
+            <p className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate">{phone.name}</span>
+              <span className="shrink-0 text-body-sm text-muted-foreground">
+                <Trans>Phone</Trans>
+              </span>
+            </p>
+          }
+          control={
+            <Button
+              variant="destructive-ghost"
+              size="icon"
+              aria-label={t`Remove ${phone.name}`}
+              disabled={pending}
+              onClick={() =>
+                change.run({
+                  action: () => removeUserDevice(phone.deviceId),
+                  failure: t`Could not remove`,
+                })
+              }
+            >
+              <Trash2 />
+            </Button>
+          }
+        />
+      ))}
     </SettingsGroup>
   );
 }

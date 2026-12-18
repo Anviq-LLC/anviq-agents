@@ -19,6 +19,7 @@ const routine = {
   spaceId: "space-1",
   userId: "user-1",
   threadId: null,
+  memberUserId: null,
   name: "Morning joke",
   prompt: "SECRET PROMPT",
   crons: ["0 9 * * *"],
@@ -28,6 +29,8 @@ const routine = {
   webhookEnabled: false,
   githubEnabled: false,
   messageProvider: null,
+  emailSenders: null,
+  watch: null,
   modelProvider: null,
   modelId: null,
   thinkingLevel: null,
@@ -59,7 +62,11 @@ function client(saved: Record<string, unknown> = routine) {
           delete: vi.fn(async () => saved),
           count: vi.fn(async () => 0),
         },
-        run: { updateManyAndReturn: vi.fn(async () => []) },
+        spaceMember: {
+          findMany: vi.fn(async () => [
+            { userId: "user-1", member: { user: { name: "Riley", email: "riley@example.test" } } },
+          ]),
+        },
         userModelPreference: { findMany: vi.fn(async () => []) },
       },
       env: { sandboxProvider: "fake" },
@@ -84,12 +91,31 @@ describe("routine rows from the routines API", () => {
     });
     expect(lastNotice()).toEqual({
       spaceId: "space-1",
-      threadId: "bot-thread",
+      threadId: null,
+      memberUserId: null,
+      userId: "user-1",
       botId: "bot-1",
       change: "created",
       name: "Morning joke",
+      routine: { webhookEnabled: false, active: expect.any(Boolean) },
     });
     expect(JSON.stringify(adapters.postRoutineNotice.mock.calls)).not.toContain("SECRET PROMPT");
+  });
+
+  it("passes the saved routine's state, which decides whether its row offers the key", async () => {
+    await client({ ...routine, webhookEnabled: true }).routines.update({
+      routineId: "routine-1",
+      name: "Deploy hook",
+    });
+    expect(lastNotice()).toMatchObject({
+      change: "updated",
+      routine: { webhookEnabled: true, active: true },
+    });
+    await client({ ...routine, webhookEnabled: true, active: false }).routines.update({
+      routineId: "routine-1",
+      name: "Deploy hook",
+    });
+    expect(lastNotice()).toMatchObject({ routine: { webhookEnabled: true, active: false } });
   });
 
   it("a routine saved in a group posts to that group's chat", async () => {

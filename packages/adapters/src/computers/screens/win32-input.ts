@@ -28,21 +28,21 @@ const SM_CYVIRTUALSCREEN = 79;
 const GW_HWNDNEXT = 2;
 const SW_RESTORE = 9;
 
-export interface Win32Rect {
+interface Win32Rect {
   left: number;
   top: number;
   right: number;
   bottom: number;
 }
 
-export interface Win32VirtualScreen {
+interface Win32VirtualScreen {
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
-export interface Win32WindowTarget {
+interface Win32WindowTarget {
   pid: number;
   title?: string;
   /** Observed screenshot dimensions used to map screenshot-pixel coordinates onto the window. */

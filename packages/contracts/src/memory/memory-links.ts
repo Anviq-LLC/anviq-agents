@@ -1,6 +1,6 @@
 import { noteTitle } from "./memory-path.js";
 
-export type WikiLink = {
+type WikiLink = {
   /** The text between the brackets before any `|` or `#`. */
   target: string;
   heading?: string;

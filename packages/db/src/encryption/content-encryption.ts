@@ -1,3 +1,5 @@
+import { isRecord } from "@anviq/core";
+import { bestEffort } from "@anviq/logging";
 import { createRowId } from "../database/row-id.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { Prisma } from "../generated/prisma/client.js";
@@ -15,14 +17,21 @@ import {
   searchTokens,
 } from "./content-crypto.js";
 import type { ContentKeyRing, RowContext, SpaceSource } from "./content-keys.js";
-import { ROW_OWNER } from "./content-keys.js";
+import { OUTBOUND_KEY_SCOPE, OUTBOUND_OWNER_COLUMNS, ROW_OWNER } from "./content-keys.js";
 
 /**
  * Scalars that stay readable beside each sealed block because queries filter on
  * them (`array_contains`, `path`, artifact lookups). Everything else in a block,
  * including these values, is only authoritative inside the sealed copy.
  */
-const MESSAGE_BLOCK_PLAIN_KEYS = new Set(["kind", "status", "channelId", "serverId", "artifactId"]);
+const MESSAGE_BLOCK_PLAIN_KEYS = new Set([
+  "kind",
+  "status",
+  "channelId",
+  "serverId",
+  "artifactId",
+  "peerInline",
+]);
 /** Event payload keys that event queries filter on. */
 const EVENT_PAYLOAD_PLAIN_KEYS = new Set([
   "messageId",
@@ -31,6 +40,8 @@ const EVENT_PAYLOAD_PLAIN_KEYS = new Set([
   "updatedAt",
   "streaming",
 ]);
+
+const NO_PLAINTEXT_KEYS = new Set<string>();
 
 interface FieldSpec {
   /** Present for JSON columns: the scalar keys kept queryable beside the sealed copy. */
@@ -45,21 +56,28 @@ interface FieldSpec {
 interface ModelSpec {
   table: SpaceSource;
   fields: Record<string, FieldSpec>;
-  /** Where the owning space comes from: a column on the row, or a parent row. */
-  space: { column: "spaceId" } | { parent: SpaceSource };
+  /** Where the owning space comes from: the row, a parent, or a fixed key scope. */
+  space: { column: "spaceId" } | { parent: SpaceSource } | { scope: string };
   /** Relation field for the owner column (ROW_OWNER), for `connect` writes. */
   ownerRelation: string;
-  searchTokens?: boolean;
+  /** A write of the text it already holds changes nothing, so it leaves the row as it is. */
+  skipUnchanged?: boolean;
+  /** A row no member or Space owns, such as an organization-wide one, is stored as given. */
+  plainWhenUnowned?: boolean;
+  searchTokens?: "prefix" | "han-pairs";
 }
 
-/** Further content columns (external messages, steering, skills, …) add an entry here. */
 export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
   Message: {
     table: "messages",
-    fields: { blocks: { plainKeys: MESSAGE_BLOCK_PLAIN_KEYS }, toolHistory: { hidden: true } },
+    fields: {
+      blocks: { plainKeys: MESSAGE_BLOCK_PLAIN_KEYS },
+      toolHistory: { hidden: true },
+      replyQuotes: { plainKeys: NO_PLAINTEXT_KEYS },
+    },
     space: { parent: "threads" },
     ownerRelation: "thread",
-    searchTokens: true,
+    searchTokens: "han-pairs",
   },
   Event: {
     table: "events",
@@ -67,9 +85,42 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "thread",
   },
+  RoutineItem: {
+    table: "routine_items",
+    fields: { itemKey: { hidden: true } },
+    space: { column: "spaceId" },
+    ownerRelation: "routine",
+  },
+  NativeCalendarRequest: {
+    table: "native_calendar_requests",
+    fields: {
+      operation: { plainKeys: NO_PLAINTEXT_KEYS },
+      result: { plainKeys: NO_PLAINTEXT_KEYS },
+    },
+    space: { column: "spaceId" },
+    ownerRelation: "user",
+  },
   MeetingSession: {
     table: "meeting_sessions",
-    fields: { meetingUrl: { hidden: true }, transcript: { hidden: true } },
+    fields: {
+      meetingUrl: { hidden: true },
+      transcript: { hidden: true },
+      attendees: { hidden: true },
+    },
+    space: { column: "spaceId" },
+    ownerRelation: "user",
+  },
+  /** Who was called, why, what the call agent could say, and everything said. */
+  PhoneCall: {
+    table: "phone_calls",
+    fields: {
+      toNumber: { hidden: true },
+      toLabel: { hidden: true },
+      goal: { hidden: true },
+      outcome: { hidden: true },
+      facts: { plainKeys: NO_PLAINTEXT_KEYS, hidden: true },
+      transcript: { plainKeys: NO_PLAINTEXT_KEYS, hidden: true },
+    },
     space: { column: "spaceId" },
     ownerRelation: "user",
   },
@@ -84,6 +135,25 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     fields: { content: {} },
     space: { parent: "memory_documents" },
     ownerRelation: "document",
+  },
+  MemberMemoryDocument: {
+    table: "member_memory_documents",
+    fields: { content: {} },
+    space: { column: "spaceId" },
+    ownerRelation: "bot",
+  },
+  MemberMemoryRevision: {
+    table: "member_memory_revisions",
+    fields: { content: {} },
+    space: { parent: "member_memory_documents" },
+    ownerRelation: "document",
+  },
+  /** Written from a member's private chat, so it is sealed like their private memory. */
+  MemorySuggestion: {
+    table: "memory_suggestions",
+    fields: { content: {} },
+    space: { column: "spaceId" },
+    ownerRelation: "bot",
   },
   /** The compacted summary of older history is derived message content. */
   Thread: {
@@ -102,17 +172,19 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "user",
   },
+  /** The text that starts a run: often the person's own words, answers to a bot's questions included. */
   Task: {
     table: "tasks",
     fields: { prompt: {} },
     space: { column: "spaceId" },
-    ownerRelation: "user",
+    ownerRelation: "thread",
   },
   AgentSkill: {
     table: "agent_skills",
     fields: { content: {} },
     space: { column: "spaceId" },
     ownerRelation: "user",
+    plainWhenUnowned: true,
   },
   ScratchpadItem: {
     table: "scratchpad_items",
@@ -125,6 +197,7 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     fields: { prompt: {} },
     space: { column: "spaceId" },
     ownerRelation: "user",
+    skipUnchanged: true,
   },
   Ticket: {
     table: "tickets",
@@ -138,13 +211,44 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "ticket",
   },
+  MessagingOutbound: {
+    table: "messaging_outbound",
+    fields: { body: {} },
+    space: { scope: OUTBOUND_KEY_SCOPE },
+    ownerRelation: "idempotencyKey",
+  },
+  PageReaderState: {
+    table: "page_reader_states",
+    fields: { values: { plainKeys: NO_PLAINTEXT_KEYS } },
+    space: { column: "spaceId" },
+    ownerRelation: "user",
+  },
+  /** Ambient prompts and the judge's reason can repeat the message text. */
+  ExternalMessage: {
+    table: "external_messages",
+    fields: {
+      content: {},
+      batchContext: {},
+      engagementReason: {},
+      voiceTranscripts: { plainKeys: NO_PLAINTEXT_KEYS },
+    },
+    space: { parent: "external_conversations" },
+    ownerRelation: "externalConversation",
+  },
+  CollectionRecord: {
+    table: "collection_records",
+    fields: { values: { plainKeys: NO_PLAINTEXT_KEYS } },
+    space: { column: "spaceId" },
+    ownerRelation: "collection",
+    searchTokens: "prefix",
+  },
   /** A bot's inbox. Recipients and file names stay plaintext; `key` and `messageId` are lookups. */
   BotEmailMessage: {
     table: "bot_email_messages",
     fields: { fromAddress: {}, fromName: {}, subject: {}, text: {} },
     space: { column: "spaceId" },
     ownerRelation: "bot",
-    searchTokens: true,
+    searchTokens: "prefix",
   },
 };
 
@@ -152,17 +256,25 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
 const PARENT_SOURCES: Record<string, SpaceSource> = {
   Thread: "threads",
   MemoryDocument: "memory_documents",
+  MemberMemoryDocument: "member_memory_documents",
   Event: "events",
+  ExternalConversation: "external_conversations",
 };
 
 type RecordValue = Record<string, unknown>;
+type ModelDelegate = {
+  findFirst(args: {
+    where: RecordValue;
+    select: Record<string, boolean>;
+  }): Promise<RecordValue | null>;
+  findUnique(args: {
+    where: { id: string };
+    select: Record<string, boolean>;
+  }): Promise<RecordValue | null>;
+};
 type RuntimeDataModel = {
   models: Record<string, { fields: Array<{ name: string; kind: string; type: string }> }>;
 };
-
-function isRecord(value: unknown): value is RecordValue {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
 /** Nulls (SQL or JSON) are stored as nulls: there is nothing to encrypt. */
 function writable(value: unknown): boolean {
@@ -184,8 +296,14 @@ function stringsIn(value: unknown, out: string[] = []): string[] {
 
 const ownerOf = (spec: ModelSpec) => ROW_OWNER[spec.table];
 
+// Match OUTBOUND_OWNER_SQL, including absent destinations on create.
+function outboundOwner(row: RecordValue): string {
+  return JSON.stringify(OUTBOUND_OWNER_COLUMNS.map((column) => row[column]));
+}
+
 /** Columns a row needs beside its encrypted fields to be decrypted and verified. */
 function contextColumns(spec: ModelSpec): string[] {
+  if (spec.table === "messaging_outbound") return ["id", ...OUTBOUND_OWNER_COLUMNS];
   return ["id", ownerOf(spec), ...("column" in spec.space ? [spec.space.column] : [])];
 }
 
@@ -225,6 +343,24 @@ export function contentEncryptionOf(prisma: unknown): ContentEncryption | undefi
   const accessor = (prisma as { $contentEncryption?: () => ContentEncryption } | null)
     ?.$contentEncryption;
   return typeof accessor === "function" ? accessor.call(prisma) : undefined;
+}
+
+/** Longer than the longest of these transactions, lock wait included, may stay open. */
+const KEYS_OUTLAST_TRANSACTION_MS = 30_000;
+
+/**
+ * Loads a Space's content keys before a transaction seals its rows, so the transaction does not
+ * wait on the key store or, for keys no longer in memory, the key manager. A Space without keys
+ * yet is left for the transaction to create them. A load that fails changes nothing: the
+ * transaction makes its own checks first and meets the same failure only where it seals.
+ */
+export async function loadSpaceContentKeys(prisma: unknown, spaceId: string): Promise<void> {
+  const ring = contentEncryptionOf(prisma)?.ring;
+  if (ring?.encryptWrites)
+    await bestEffort(
+      "load a Space's content keys",
+      ring.preload(spaceId, KEYS_OUTLAST_TRANSACTION_MS),
+    );
 }
 
 /**
@@ -340,6 +476,21 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
             select[column] = true;
             result.strip.push(column);
           }
+      // A parent source (threads/events/...) result teaches the key ring its
+      // space/owner so a child write in the same transaction can resolve the
+      // context without a lookup that cannot see the uncommitted row. An
+      // id-only projection otherwise returns neither spaceId nor the owner
+      // column, so collect() skips remember() and the child seal throws
+      // "Cannot resolve the space for <source> row" (#8492). Add the context
+      // columns unless the caller selected them, and strip the added ones from
+      // the returned row so the projection is unchanged.
+      const parentSource = PARENT_SOURCES[model];
+      if (parentSource)
+        for (const column of ["id", "spaceId", ROW_OWNER[parentSource]]) {
+          if (!column || select[column]) continue;
+          select[column] = true;
+          result.strip.push(column);
+        }
       next.select = select;
     } else {
       if (spec) {
@@ -407,6 +558,7 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
 
   /** The space the row belongs to now: its own column, or its parent's. */
   function rowSpace(spec: ModelSpec, row: RecordValue, owner: string): Promise<string> | string {
+    if ("scope" in spec.space) return spec.space.scope;
     if ("parent" in spec.space) return ring.spaceOf(spec.space.parent, owner);
     const spaceId = row[spec.space.column];
     if (typeof spaceId !== "string")
@@ -422,7 +574,7 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
     );
     for (const { row, spec } of encrypted) {
       const rowKeyIds = keyIdsOf({ row, spec });
-      const owner = row[ownerOf(spec)];
+      const owner = spec.table === "messaging_outbound" ? outboundOwner(row) : row[ownerOf(spec)];
       if (typeof row.id !== "string" || typeof owner !== "string")
         throw new ContentDecryptionError("Encrypted rows need their id and owner");
       const rowId = row.id;
@@ -450,7 +602,17 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
   }
 
   async function seal(spec: ModelSpec, data: RecordValue, rowId: string, context: RowContext) {
-    const fields = Object.keys(spec.fields).filter((field) => writable(data[field]));
+    let fields = Object.keys(spec.fields).filter((field) => writable(data[field]));
+    // Activating the queue key marks the end of the rolling upgrade for both directions.
+    // Voice transcripts already had encryption before this upgrade.
+    if (
+      spec.table === "external_messages" &&
+      fields.some((field) => !spec.fields[field]!.plainKeys) &&
+      !(await ring.all(OUTBOUND_KEY_SCOPE)).length
+    ) {
+      data = inertPlaintext(spec, { data }).data as RecordValue;
+      fields = fields.filter((field) => spec.fields[field]!.plainKeys);
+    }
     if (!fields.length) return data;
     const key: DataKey = await ring.current(context.spaceId);
     const next = { ...data };
@@ -483,7 +645,11 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
     }
     // Tokens cover the fields written here: indexed models write all of them together.
     if (spec.searchTokens && fields.some((field) => !spec.fields[field]!.hidden))
-      next.searchTokens = searchTokens(key, { words: words.join("\n"), strings });
+      next.searchTokens = searchTokens(
+        key,
+        { words: words.join("\n"), strings },
+        { hanPairs: spec.searchTokens === "han-pairs" },
+      );
     ring.remember(spec.table, rowId, context);
     return next;
   }
@@ -526,6 +692,7 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
   }
 
   async function createContext(spec: ModelSpec, data: RecordValue): Promise<RowContext> {
+    if ("scope" in spec.space) return { spaceId: spec.space.scope, owner: outboundOwner(data) };
     const owner = connected(data, ownerOf(spec), spec.ownerRelation);
     if (typeof owner !== "string")
       throw new Error(`Encrypted ${spec.table} writes must name their ${ownerOf(spec)}`);
@@ -539,6 +706,7 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
 
   async function sealCreate(spec: ModelSpec, data: unknown): Promise<unknown> {
     if (!isRecord(data) || !touches(spec, data)) return data;
+    if (spec.plainWhenUnowned && !namesOwnerAndSpace(spec, data)) return data;
     const row = { ...data, id: typeof data.id === "string" ? data.id : createRowId() };
     return seal(spec, row, row.id, await createContext(spec, row));
   }
@@ -577,6 +745,92 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
     return data === args.data ? args : { ...args, data };
   }
 
+  /**
+   * Content is sealed under its owner and Space, so a row handed to another owner or Space has to
+   * be sealed again even when the write names none of its content: read it as it is stored and
+   * write the same text back with the move.
+   */
+  async function withContentOfMovedRow(model: string, spec: ModelSpec, args: RecordValue) {
+    const data = args.data;
+    const where = isRecord(args.where) ? args.where : {};
+    if (!isRecord(data) || typeof where.id !== "string") return args;
+    if (touches(spec, data))
+      return spec.skipUnchanged ? withoutUnchangedContent(model, spec, args) : args;
+    const moved =
+      typeof connected(data, ownerOf(spec), spec.ownerRelation) === "string" ||
+      ("column" in spec.space && typeof connected(data, spec.space.column, "space") === "string");
+    if (!moved) return args;
+    const fields = Object.keys(spec.fields);
+    const delegate = delegateOf(model);
+    const row = await delegate?.findUnique({
+      where: { id: where.id },
+      select: Object.fromEntries(
+        [...contextColumns(spec), ...fields].map((column) => [column, true]),
+      ),
+    });
+    if (!row) return args;
+    const sealed = fields.filter((field) => {
+      const value = row[field];
+      return spec.fields[field]!.plainKeys ? jsonKeyIds(value).length > 0 : ciphertextKeyId(value);
+    });
+    if (!sealed.length) return args;
+    await open([{ row, spec }]);
+    return { ...args, data: { ...data, ...Object.fromEntries(sealed.map((f) => [f, row[f]])) } };
+  }
+
+  /** Whether a write names the member and Space its content is sealed under. */
+  function namesOwnerAndSpace(spec: ModelSpec, data: RecordValue) {
+    const space = "column" in spec.space ? connected(data, spec.space.column, "space") : "";
+    return (
+      typeof connected(data, ownerOf(spec), spec.ownerRelation) === "string" &&
+      typeof space === "string"
+    );
+  }
+
+  function rowMoves(spec: ModelSpec, data: RecordValue, row: RecordValue) {
+    const owner = connected(data, ownerOf(spec), spec.ownerRelation);
+    const space = "column" in spec.space ? connected(data, spec.space.column, "space") : undefined;
+    return (
+      (typeof owner === "string" && owner !== row[ownerOf(spec)]) ||
+      ("column" in spec.space && typeof space === "string" && space !== row[spec.space.column])
+    );
+  }
+
+  function delegateOf(model: string): ModelDelegate | undefined {
+    return Reflect.get(prisma, model.charAt(0).toLowerCase() + model.slice(1)) as
+      | ModelDelegate
+      | undefined;
+  }
+
+  async function matchesNoRow(model: string, where: RecordValue) {
+    const delegate = delegateOf(model);
+    // A lookup that cannot run proves nothing, so the write is refused as before.
+    const found = await delegate?.findFirst?.({ where, select: { id: true } }).then(
+      (row) => row,
+      () => undefined,
+    );
+    return found === null;
+  }
+
+  /** Drops the content fields of a by-id write that already hold the text being written. */
+  async function withoutUnchangedContent(model: string, spec: ModelSpec, args: RecordValue) {
+    const data = args.data as RecordValue;
+    const delegate = delegateOf(model);
+    const id = (args.where as RecordValue).id as string;
+    const fields = Object.keys(spec.fields).filter((field) => typeof data[field] === "string");
+    const row = await delegate?.findUnique({
+      where: { id },
+      select: Object.fromEntries([...contextColumns(spec), ...fields].map((c) => [c, true])),
+    });
+    if (!row) return args;
+    await open([{ row, spec }]);
+    // A row handed to another owner or Space is sealed again, so its text is written with it.
+    if (rowMoves(spec, data, row)) return args;
+    const rest = { ...data };
+    for (const field of fields) if (row[field] === data[field]) delete rest[field];
+    return { ...args, data: rest };
+  }
+
   async function sealWrites(
     model: string,
     operation: string,
@@ -601,6 +855,22 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
     }
     const spec = ENCRYPTED_MODELS[model];
     if (!spec) return args;
+    if (spec.table === "messaging_outbound") {
+      // Only migrate creates the first queue key, once old senders have drained.
+      // Broadcast retries update receipt metadata only. Seal just the insert branch.
+      const upsert = operation === "upsert";
+      if (upsert && touches(spec, args.update))
+        throw new Error("Cannot replace an encrypted outbound body on conflict");
+      const data = upsert ? args.create : args.data;
+      if (!touches(spec, data)) return args;
+      const active = ring.encryptWrites && (await ring.all(OUTBOUND_KEY_SCOPE)).length > 0;
+      if (upsert)
+        return {
+          ...args,
+          create: active ? await sealCreate(spec, data) : inertPlaintext(spec, { data }).data,
+        };
+      if (!active) return plainWrite(spec, operation, args);
+    }
     if (operation === "upsert") {
       if (touches(spec, args.create) || touches(spec, args.update))
         throw new Error(`Upserts of encrypted ${model} content are not supported`);
@@ -614,13 +884,19 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
         : await sealCreate(spec, args.data);
       return { ...args, data };
     }
+    if (["update", "updateMany", "updateManyAndReturn"].includes(operation))
+      args = await withContentOfMovedRow(model, spec, args);
     if (
       ["update", "updateMany", "updateManyAndReturn"].includes(operation) &&
       touches(spec, args.data)
     ) {
       const where = isRecord(args.where) ? args.where : {};
-      if (typeof where.id !== "string")
+      if (typeof where.id !== "string") {
+        // A filter that matches no row writes nothing, so there is nothing to seal.
+        if (operation === "updateMany" && (await matchesNoRow(model, where)))
+          return { ...args, where: { id: { in: [] } } };
         throw new Error(`Encrypted ${model} content must be updated by id`);
+      }
       const context = await ring.rowContext(spec.table, where.id);
       const data = args.data as RecordValue;
       const movedSpaceId =
@@ -633,6 +909,8 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
         ...(typeof movedSpaceId === "string" ? { spaceId: movedSpaceId } : {}),
         ...(typeof movedOwner === "string" ? { owner: movedOwner } : {}),
       };
+      // A skill kept outside any Space is stored as given.
+      if (spec.plainWhenUnowned && typeof targetContext.spaceId !== "string") return args;
       return { ...args, data: await seal(spec, data, where.id, targetContext) };
     }
     return args;
@@ -645,6 +923,8 @@ export function withContentEncryption(prisma: PrismaClient, ring: ContentKeyRing
       return rows;
     },
     async sealRow(model, row) {
+      if (model === "MessagingOutbound")
+        return (await sealWrites(model, "create", { data: row })).data as typeof row;
       if (!ring.encryptWrites) return row;
       return (await sealCreate(ENCRYPTED_MODELS[model]!, row)) as typeof row;
     },

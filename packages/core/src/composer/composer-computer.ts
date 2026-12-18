@@ -10,13 +10,13 @@ export type ChatComputerOption = {
   readonly disabled?: boolean;
 };
 
-export type ChatComputerLabels = {
+type ChatComputerLabels = {
   readonly hosted: string;
   readonly offline: (name: string) => string;
   readonly removed: string;
 };
 
-export type ChatComputerState = {
+type ChatComputerState = {
   /** Shown only when the user has at least one paired device, or a saved choice to clear. */
   readonly visible: boolean;
   readonly value: string;

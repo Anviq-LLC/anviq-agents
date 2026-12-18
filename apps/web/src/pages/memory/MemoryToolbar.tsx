@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@anviq/ui-web/component
 import { useLingui } from "@lingui/react/macro";
 import { Network, Plus, Upload } from "lucide-react";
 import { useRef } from "react";
+import { Notice } from "../../components/Notice";
 import { useSave } from "../../lib/query/query";
 import { readNoteFiles } from "./note-import";
 
@@ -141,11 +142,7 @@ export function MemoryToolbar({
         data-testid="memory-import-files"
         onChange={pick}
       />
-      {importer.error ? (
-        <span role="alert" className="text-body-sm text-destructive">
-          {t`Could not import`}
-        </span>
-      ) : null}
+      {importer.error ? <Notice tone="error">{t`Could not import`}</Notice> : null}
     </div>
   );
 }

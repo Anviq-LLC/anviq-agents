@@ -1,8 +1,8 @@
+import { useListSearch } from "@anviq/chat-ui/hooks";
 import type { ConnectionModel } from "@anviq/core";
 import { useLingui } from "@lingui/react/macro";
 import { useEffect } from "react";
 import { AccessibilityInfo } from "react-native";
-import { useListSearch } from "../../lib/search/use-list-search";
 import { SettingsGroup, SettingsRow } from "../settings/settings-group";
 import { ListSearchInput } from "../ui/list-search-input";
 

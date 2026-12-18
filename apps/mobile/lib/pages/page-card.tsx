@@ -1,6 +1,7 @@
 import { PageIcon } from "@anviq/chat-ui/native";
 import type { MessageBlock, PageDetail } from "@anviq/contracts";
 import { pageCardSuperseded } from "@anviq/core";
+import { pageSharingLabel } from "@anviq/i18n/page-review";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useRouter } from "expo-router";
@@ -39,7 +40,12 @@ function PagePreview({
   useEffect(() => {
     if (!detail) return;
     let active = true;
-    void pageDocument(currentApiBase(), detail.code, theme, t`This page couldn't be shown.`)
+    void pageDocument(
+      currentApiBase(),
+      { ...detail, pageId: detail.id },
+      theme,
+      t`This page couldn't be shown.`,
+    )
       .then((html) => {
         if (!active) return;
         setDocument(html);
@@ -107,6 +113,7 @@ export function PageCard({ block, messageId }: { block: PageBlock; messageId: st
   const newest = useContext(NewestPageCards);
   const state = pageCardState(block, detail);
   const updatedBelow = state.status === "ready" && pageCardSuperseded(newest, messageId, block);
+  const sharing = state.status === "ready" ? pageSharingLabel(state.detail.visibility) : undefined;
   const deleted = state.status === "deleted";
   return (
     <Pressable
@@ -139,7 +146,7 @@ export function PageCard({ block, messageId }: { block: PageBlock; messageId: st
             {state.title}
           </Text>
           <Text numberOfLines={1} style={[styles.kind, { color: tokens.mutedForeground }]}>
-            {deleted ? t`Deleted` : updatedBelow ? t`Updated below` : t`Page`}
+            {deleted ? t`Deleted` : updatedBelow ? t`Updated below` : (sharing ?? t`Page`)}
           </Text>
         </View>
       </View>

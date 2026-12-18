@@ -23,10 +23,16 @@ const defaultCatalogLoaders: Record<UiLocale, CatalogLoader> = {
   es: () => import("@anviq/i18n/locales/es/messages.po") as Promise<CatalogModule>,
   ru: () => import("@anviq/i18n/locales/ru/messages.po") as Promise<CatalogModule>,
   fr: () => import("@anviq/i18n/locales/fr/messages.po") as Promise<CatalogModule>,
+  ar: () => import("@anviq/i18n/locales/ar/messages.po") as Promise<CatalogModule>,
   he: () => import("@anviq/i18n/locales/he/messages.po") as Promise<CatalogModule>,
+  id: () => import("@anviq/i18n/locales/id/messages.po") as Promise<CatalogModule>,
+  it: () => import("@anviq/i18n/locales/it/messages.po") as Promise<CatalogModule>,
   nl: () => import("@anviq/i18n/locales/nl/messages.po") as Promise<CatalogModule>,
   ja: () => import("@anviq/i18n/locales/ja/messages.po") as Promise<CatalogModule>,
   pl: () => import("@anviq/i18n/locales/pl/messages.po") as Promise<CatalogModule>,
+  th: () => import("@anviq/i18n/locales/th/messages.po") as Promise<CatalogModule>,
+  uk: () => import("@anviq/i18n/locales/uk/messages.po") as Promise<CatalogModule>,
+  vi: () => import("@anviq/i18n/locales/vi/messages.po") as Promise<CatalogModule>,
 };
 
 let catalogLoaders: Record<UiLocale, CatalogLoader> = defaultCatalogLoaders;
@@ -99,12 +105,7 @@ export async function bootstrapI18n(preferred: UiLocale = resolveUiLocale()): Pr
 
 export async function setUiLocale(locale: UiLocale): Promise<UiLocale> {
   persistUiLocale(locale);
-  const activation = activateUiLocale(locale);
-  const generation = activationGeneration;
-  const activated = await activation;
-  // Only rewrite storage on fallback when this call is still the latest selection.
-  if (generation === activationGeneration && activated !== locale) {
-    persistUiLocale(activated);
-  }
-  return activated;
+  // The chosen language stays stored even when its catalog cannot load right now: a failed chunk
+  // is transient, and rewriting storage to the fallback would lose the choice for good.
+  return activateUiLocale(locale);
 }

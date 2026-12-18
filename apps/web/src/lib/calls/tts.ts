@@ -5,12 +5,16 @@ import {
   readVoiceAudio,
   readVoiceError,
   requestDeadline,
+  toUtterances,
   VOICE_RESPONSE_TIMEOUT_MS,
   withAbort,
 } from "@anviq/core";
 import { t } from "@lingui/core/macro";
 import { rpc, selectedSpaceId, withSpaceHeaders } from "../query/rpc.js";
 import { errorText, voiceAccountErrorText } from "../query/user-error.js";
+import { localVoice, speakOnDevice } from "./device-voice.js";
+import { recognitionLanguage } from "./dictation.js";
+import { speechRate } from "./speech-rate-preference.js";
 
 import { ensureVoiceConsent, invalidateVoiceConsent } from "./voice-consent.js";
 
@@ -24,8 +28,14 @@ export interface SpeechSnapshot {
   error?: string;
 }
 
+function fallbackDeviceVoice(): SpeechSynthesisVoice | undefined {
+  if (typeof speechSynthesis === "undefined") return undefined;
+  return localVoice(speechSynthesis.getVoices(), recognitionLanguage());
+}
+
 interface SpeakOptions {
   callId?: string;
+  deviceVoice?: SpeechSynthesisVoice;
   spaceId?: string | null;
   /** Which copy of the voice settings to use; omitted means whichever applies in the space. */
   scope?: SettingsScope;
@@ -35,15 +45,15 @@ interface SpeakOptions {
 }
 
 const IDLE: SpeechSnapshot = { status: "idle" };
+
+/** The failure when no voice is connected; callers can offer Voice settings for it. */
+export function voiceNotReadyText(): string {
+  return t`Add a voice provider key and pick a voice in Voice settings.`;
+}
 const SILENT_CLIP =
   "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 type PlaybackEnd = "ended" | "stopped" | "blocked" | "failed";
-
-/** The browser's own voices, used when no voice provider is set up. They need no key or network. */
-function deviceSynthesis(): SpeechSynthesis | undefined {
-  return typeof speechSynthesis === "undefined" ? undefined : speechSynthesis;
-}
 
 /** A clip the browser would not play: autoplay blocked, or audio it cannot decode. */
 class PlaybackError extends Error {
@@ -64,8 +74,6 @@ export class Speaker {
   private queued = 0;
   /** The message the speech under way reads, for the thread to show and stop it. */
   private messageId: string | undefined;
-  /** The speech under way uses the device's voices because no provider is set up. */
-  private onDevice = false;
 
   subscribe(fn: (s: SpeechSnapshot) => void): () => void {
     this.watchers.add(fn);
@@ -111,8 +119,20 @@ export class Speaker {
   }
 
   private element(): HTMLAudioElement {
-    this.audio ??= new Audio();
+    if (!this.audio) {
+      this.audio = new Audio();
+      // A speed picked while a clip plays applies to that clip at once.
+      speechRate.subscribe(() => this.applySpeechRate());
+    }
     return this.audio;
+  }
+
+  private applySpeechRate() {
+    if (!this.audio) return;
+    const rate = speechRate.get();
+    // Loading a new source resets the rate to the default one, so set both.
+    this.audio.defaultPlaybackRate = rate;
+    this.audio.playbackRate = rate;
   }
 
   private teardownAudio() {
@@ -179,20 +199,29 @@ export class Speaker {
 
   private newFeed(opts: SpeakOptions): SpeechFeed {
     const spaceId = opts.spaceId ?? selectedSpaceId();
-    return createSpeechFeed<Blob>({
-      prepare: (text, signal) => withAbort(this.prepare(text, opts, signal, spaceId), signal),
-      render: (utterance, signal) =>
-        this.onDevice ? Promise.resolve(new Blob()) : this.render(utterance, opts, signal, spaceId),
-      play: async (blob, utterance, signal) => {
+    let voice = opts.deviceVoice;
+    return createSpeechFeed<Blob | SpeechSynthesisVoice>({
+      prepare: async (text, signal) => {
+        if (voice) return toUtterances(text);
+        const utterances = await withAbort(this.prepare(text, opts, signal, spaceId), signal);
+        if (utterances) return utterances;
+        // No voice provider is set up: read it with one of the device's own voices.
+        voice = fallbackDeviceVoice();
+        if (!voice) throw new Error(voiceNotReadyText());
+        return toUtterances(text);
+      },
+      render: async (utterance, signal) => voice ?? this.render(utterance, opts, signal, spaceId),
+      play: async (clip, utterance, signal) => {
         this.set({
           status: "speaking",
           botId: opts.botId,
           messageId: this.messageId,
           caption: utterance,
         });
-        const end = this.onDevice
-          ? await this.playOnDevice(utterance, signal)
-          : await this.play(blob, signal);
+        const end =
+          clip instanceof Blob
+            ? await this.play(clip, signal)
+            : await speakOnDevice(utterance, clip, signal);
         if (end === "failed" || end === "blocked") throw new PlaybackError(end === "blocked");
       },
     });
@@ -203,21 +232,14 @@ export class Speaker {
     opts: SpeakOptions,
     signal: AbortSignal,
     spaceId: string | null,
-  ): Promise<string[]> {
+  ): Promise<string[] | null> {
     await ensureVoiceConsent(spaceId, opts.scope, signal);
     signal.throwIfAborted();
     const body = await rpc.voice.prepare(
       { text, voiceId: opts.voiceId, botId: opts.botId, scope: opts.scope },
       { signal, context: { spaceId } },
     );
-    this.onDevice = false;
-    if (!body.ready) {
-      if (!deviceSynthesis()) {
-        throw new Error(t`Add a voice provider key and pick a voice in Voice settings.`);
-      }
-      this.onDevice = true;
-      return [text];
-    }
+    if (!body.ready) return null;
     return body.utterances ?? [];
   }
 
@@ -266,29 +288,6 @@ export class Speaker {
     }
   }
 
-  private playOnDevice(text: string, signal: AbortSignal): Promise<PlaybackEnd> {
-    return new Promise((resolve) => {
-      const synthesis = deviceSynthesis();
-      if (!synthesis || signal.aborted) return resolve(synthesis ? "stopped" : "failed");
-      const utterance = new SpeechSynthesisUtterance(text);
-      let settled = false;
-      const done = (end: PlaybackEnd) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener("abort", stopped);
-        if (this.settlePlayback === done) this.settlePlayback = null;
-        if (end === "stopped") synthesis.cancel();
-        resolve(end);
-      };
-      const stopped = () => done("stopped");
-      signal.addEventListener("abort", stopped);
-      this.settlePlayback = done;
-      utterance.onend = () => done("ended");
-      utterance.onerror = () => done("failed");
-      synthesis.speak(utterance);
-    });
-  }
-
   private play(blob: Blob, signal: AbortSignal): Promise<PlaybackEnd> {
     return new Promise((resolve) => {
       if (signal.aborted) return resolve("stopped");
@@ -296,6 +295,7 @@ export class Speaker {
       const url = URL.createObjectURL(blob);
       const audio = this.element();
       audio.src = url;
+      this.applySpeechRate();
       this.objectUrl = url;
       let settled = false;
       const done = (end: PlaybackEnd) => {

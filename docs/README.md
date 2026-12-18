@@ -10,10 +10,10 @@ they are kept apart on purpose.
 
 ## Where to start
 
-| You are | Read |
-| --- | --- |
-| Using the product | [What this fork adds](./anviq/README.md), then [getting started](./getting-started.md) |
-| Running an instance | [New customer instance](./new-customer-instance.md) and the [operations guide](./self-host.md) |
+| You are              | Read                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| Using the product    | [What this fork adds](./anviq/README.md), then [getting started](./getting-started.md)           |
+| Running an instance  | [New customer instance](./new-customer-instance.md) and the [operations guide](./self-host.md)   |
 | Maintaining the code | [Syncing upstream](./anviq/upstream-sync.md) and the [feature index](./anviq/README.md#features) |
 
 ## Rules for these pages

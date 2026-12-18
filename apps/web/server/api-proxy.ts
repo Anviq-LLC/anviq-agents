@@ -1,18 +1,26 @@
 import { isIP } from "node:net";
 import { LIVE_VOICE_PATH } from "@anviq/contracts/live-voice";
-import { USER_DEVICE_CONNECT_PATH } from "@anviq/contracts/user-devices";
+import {
+  BOT_MCP_ISSUER_METADATA_PATH,
+  BOT_MCP_RESOURCE_METADATA_PATH,
+} from "@anviq/contracts/mcp-paths";
+import {
+  BROWSER_EGRESS_BROWSER_PATH,
+  BROWSER_EGRESS_DESKTOP_PATH,
+  USER_DEVICE_CONNECT_PATH,
+} from "@anviq/contracts/user-devices";
+import { VOICE_LIVE_WS_PATH } from "@anviq/contracts/voice-live";
 import type { ProxyOptions } from "vite";
 import { appendForwardedFor } from "./forwarded-for.js";
 
 /** Vite treats a proxy key starting with `^` as a pattern for the request's path and query. */
-export const DEVICE_SOCKET = `^${USER_DEVICE_CONNECT_PATH}(?:\\?|$)`;
+export const DEVICE_SOCKET = `^(?:${USER_DEVICE_CONNECT_PATH}|${BROWSER_EGRESS_BROWSER_PATH}|${BROWSER_EGRESS_DESKTOP_PATH}|${VOICE_LIVE_WS_PATH})(?:\\?|$)`;
 /** Live calls hold a socket on this path, anchored so a prefix match cannot upgrade every API route. */
 export const LIVE_VOICE_SOCKET = `^${LIVE_VOICE_PATH}(?:\\?|$)`;
 
 /**
  * What the web server forwards to the API, keyed the way Vite's proxy matches: a prefix, or a
- * pattern when the key starts with `^`. True marks a route that forwards upgrades. Each one is
- * anchored to its exact path so a prefix such as `/api` does not upgrade every request.
+ * pattern when the key starts with `^`. Upgrades are limited to the exact paired-device paths.
  */
 export const API_ROUTES: Readonly<Record<string, boolean>> = {
   "/api": false,
@@ -22,6 +30,8 @@ export const API_ROUTES: Readonly<Record<string, boolean>> = {
   // Native app domain association, served by the API from deployment settings.
   "/.well-known/apple-app-site-association": false,
   "/.well-known/assetlinks.json": false,
+  [BOT_MCP_ISSUER_METADATA_PATH]: false,
+  [BOT_MCP_RESOURCE_METADATA_PATH]: false,
 };
 
 /** Whether the API takes this request, or with `upgrade`, this upgrade; matched as Vite does. */
@@ -60,6 +70,13 @@ export function apiProxy(
     configure: (proxy) => {
       proxy.on("proxyReq", (proxyReq, req) => {
         proxyReq.setHeader("x-forwarded-for", appendForwardedFor(req));
+      });
+      // Vite's proxy leaves the caller's response open when the API drops mid-stream, so a client
+      // following live updates would never learn to reconnect.
+      proxy.on("proxyRes", (proxyRes, _req, res) => {
+        proxyRes.once("close", () => {
+          if (!proxyRes.complete) res.destroy();
+        });
       });
       if (upgrades) {
         proxy.on("proxyReqWs", (proxyReq, req) => {

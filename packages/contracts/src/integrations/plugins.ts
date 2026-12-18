@@ -11,6 +11,8 @@ export const CapabilityInstallSchema = z.object({
   digest: z.string().nullable(),
   secretConfigured: z.boolean(),
   config: z.record(z.string(), z.unknown()),
+  organization: z.boolean().optional(),
+  manageable: z.boolean().optional(),
   availability: SpaceAvailabilitySchema.optional(),
   createdAt: z.string(),
 });
@@ -27,6 +29,8 @@ export const PluginPreviewMcpServerSchema = z.object({
   transport: z.enum(["streamable_http", "sse"]),
   endpoint: z.string(),
   staticHeaderKeys: z.array(z.string()),
+  oauthClientRequired: z.boolean().optional(),
+  oauthAuthorizationServer: z.string().url().optional(),
 });
 export const PluginPreviewSkippedSchema = z.object({
   kind: z.enum([
@@ -85,6 +89,8 @@ export const PluginMarketplaceEntrySchema = z.object({
   hasConnector: z.boolean(),
   /** Skills, sub-agents and commands, which all install as skills. */
   skillCount: z.number().int().nonnegative(),
+  /** When false, the pack stays searchable but is hidden from the default browse list. */
+  featured: z.boolean().optional(),
 });
 export type PluginMarketplaceEntry = z.infer<typeof PluginMarketplaceEntrySchema>;
 export const PluginMarketplaceCatalogSchema = z.object({
@@ -93,3 +99,56 @@ export const PluginMarketplaceCatalogSchema = z.object({
   skippedEntries: z.number().int().nonnegative(),
 });
 export type PluginMarketplaceCatalog = z.infer<typeof PluginMarketplaceCatalogSchema>;
+
+export const SkillDirectoryEntrySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Public GitHub repository URL passed to plugin preview/install. */
+  source: z.string().url(),
+  /** `owner/repo` label shown beside the skill name. */
+  repository: z.string(),
+  installs: z.number().int().nonnegative(),
+});
+export type SkillDirectoryEntry = z.infer<typeof SkillDirectoryEntrySchema>;
+
+const PLUGIN_SUBMISSIONS_PATH = "/api/v1/plugin-submissions";
+
+/** A page that previews as an approved plugin's congratulations card when someone posts its link. */
+const _pluginSharePath = (id: string) => `${PLUGIN_SUBMISSIONS_PATH}/${id}/share`;
+
+const INTEGRATIONS_DIRECTORY_URL = "https://anviq.net/integrations/";
+const _integrationPageUrl = (slug: string) => `${INTEGRATIONS_DIRECTORY_URL}${slug}/`;
+
+/** People type a bare domain like `acme.com`, so a URL without a scheme gets `https://`. */
+const HttpsUrlSchema = z
+  .string()
+  .trim()
+  .transform((value) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`))
+  .pipe(
+    z
+      .string()
+      .max(2048)
+      .url()
+      .refine((value) => value.startsWith("https://"), "Use an https:// URL"),
+  );
+
+const IntegrationPageSlugSchema = z
+  .string()
+  .max(100)
+  .regex(/^[a-z0-9-]+$/, "Use the page's URL slug");
+
+const SubmissionNameSchema = z.string().trim().min(1).max(80);
+const SubmissionDescriptionSchema = z.string().trim().min(1).max(2000);
+
+const _PluginSubmissionInputSchema = z.object({
+  email: z.string().trim().max(254).email(),
+  name: SubmissionNameSchema,
+  website: HttpsUrlSchema.optional(),
+  logo: HttpsUrlSchema.optional(),
+  source: HttpsUrlSchema,
+  description: SubmissionDescriptionSchema,
+  testing: z.string().trim().max(4000).optional(),
+  tested: z.literal(true).optional(),
+  claimPage: IntegrationPageSlugSchema.optional(),
+  claimPageName: SubmissionNameSchema.optional(),
+});

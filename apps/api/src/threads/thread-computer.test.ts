@@ -4,12 +4,6 @@ import type { PrismaClient } from "@anviq/db";
 import { describe, expect, it, vi } from "vitest";
 
 const resolveThreadTarget = vi.fn();
-vi.mock("@anviq/db", () => ({
-  runAsSystem: <T>(_reason: string, work: () => T) => work(),
-}));
-vi.mock("./thread-target.js", () => ({
-  resolveThreadTarget: (...args: unknown[]) => resolveThreadTarget(...args),
-}));
 
 import { setThreadComputer } from "./thread-computer.js";
 
@@ -29,7 +23,7 @@ describe("setThreadComputer", () => {
       userDevice: { findFirst: deviceFindFirst },
       thread: { update: threadUpdate },
     } as unknown as PrismaClient;
-    return { deps: { prisma }, deviceFindFirst, threadUpdate };
+    return { deps: { prisma, resolveTarget: resolveThreadTarget }, deviceFindFirst, threadUpdate };
   }
 
   it("saves the selected paired device on the bot owner's thread", async () => {

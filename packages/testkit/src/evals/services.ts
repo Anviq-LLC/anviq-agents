@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type {
   AdapterContext,
   ConnectorCall,
@@ -42,6 +42,11 @@ export function evalWeb(): FakeWebProvider {
   const web = new FakeWebProvider();
   const docs = new URL("../../../../docs/", import.meta.url);
   for (const url of ANVIQ_DOCS_URLS) {
+    if (url === "https://anviq.net/changelog.md") {
+      const changelog = new URL("../../../../CHANGELOG.md", import.meta.url);
+      if (existsSync(changelog)) web.pages[url] = readFileSync(changelog, "utf8");
+      continue;
+    }
     // The site serves its first page, getting-started, at /docs.md.
     const slug =
       new URL(url).pathname.replace(/^\/docs\/?/, "").replace(/\.md$/, "") || "getting-started";
@@ -56,6 +61,10 @@ const DIRECTORY = [
   { slug: "GITHUB", name: "GitHub", logo: null, noAuth: false },
   { slug: CUSTOMER_SUPPORT_PROVIDERS.salesforce, name: "Salesforce", logo: null, noAuth: false },
   { slug: CUSTOMER_SUPPORT_PROVIDERS.zendesk, name: "Zendesk", logo: null, noAuth: false },
+  // Invented apps nobody connects, so cases can name an app that is only in the catalog.
+  { slug: "PAGESNAP", name: "Pagesnap", logo: null, noAuth: false },
+  { slug: "TALLYHAWK", name: "Tallyhawk", logo: null, noAuth: false },
+  { slug: "PARCELBIRD", name: "Parcelbird", logo: null, noAuth: false },
 ];
 
 /**

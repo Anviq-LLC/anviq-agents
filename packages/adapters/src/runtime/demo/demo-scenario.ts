@@ -72,7 +72,7 @@ const scenarioSchema = z.strictObject({
 });
 
 export type DemoScenario = z.infer<typeof scenarioSchema>;
-export type DemoMessageTime = z.infer<typeof when>;
+type DemoMessageTime = z.infer<typeof when>;
 
 /**
  * Where scenario files live. A preview names the folder, because a bundled server cannot find it

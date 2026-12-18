@@ -5,7 +5,7 @@ const TOO_LONG = "The script took too long and was stopped.";
 // The script stops itself at its limit; the parent ends the thread only if it has not.
 const TERMINATE_GRACE_MS = 1_000;
 
-export const SANDBOX_LIMITS = {
+const SANDBOX_LIMITS = {
   timeoutMs: 15_000,
   memoryBytes: 16 * 1024 * 1024,
   stackBytes: 512 * 1024,
@@ -16,9 +16,9 @@ export const SANDBOX_LIMITS = {
 };
 
 /** Runs one tool for the script. `tool` is "Source:name"; a throw reaches the script as an error. */
-export type SandboxCall = (tool: string, args: Record<string, unknown>) => Promise<unknown>;
+type SandboxCall = (tool: string, args: Record<string, unknown>) => Promise<unknown>;
 
-export type SandboxResult =
+type SandboxResult =
   | { ok: true; value: unknown; logs: string[]; calls: number }
   | { ok: false; error: string; logs: string[]; calls: number };
 

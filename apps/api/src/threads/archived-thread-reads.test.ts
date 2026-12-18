@@ -40,15 +40,16 @@ function fixture() {
     },
   ]);
   const prisma = {
+    space: { findUnique: vi.fn(async () => null) },
     bot: { findFirst: findBot },
     userModelPreference: { findFirst: vi.fn(async () => null) },
     spaceSettingOverride: { findUnique: vi.fn(async () => null) },
     userModelRoleChoice: { findMany: vi.fn(async () => []) },
     deploymentSettings: { findUnique: vi.fn(async () => null) },
     $queryRaw: vi.fn(async () => []),
-    spaceMember: { count: vi.fn(async () => 1) },
-    thread: { findUnique: vi.fn(async () => ({ computerDeviceId: null })) },
+    spaceMember: { count: vi.fn(async () => 1), findUnique: vi.fn(async () => null) },
     message: { findMany: findMessages },
+    thread: { findUnique: vi.fn(async () => ({ computerDeviceId: null })) },
     event: { findFirst: vi.fn(async () => null) },
     run: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
     $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(prisma)),

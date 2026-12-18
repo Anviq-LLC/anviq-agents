@@ -1,4 +1,4 @@
-export type NoteTreeRow<T> =
+type NoteTreeRow<T> =
   | { kind: "folder"; key: string; name: string; depth: number }
   | { kind: "note"; doc: T; name: string; depth: number };
 

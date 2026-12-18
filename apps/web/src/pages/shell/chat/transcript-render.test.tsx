@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 import type { MessageBlock, ThreadMessage } from "@anviq/contracts";
-import type { ReactNode } from "react";
+import { MODEL_RETRY_ACTIVITY } from "@anviq/core";
 import { act, useCallback, useMemo, useRef } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { rpc } from "../../../lib/query/rpc";
+import { PointPanelContext } from "../point-ask/point-panel-context";
+import { pointPanelParts } from "../point-ask/point-panel-parts";
 import { Transcript } from "./transcript";
 
 const messageRenders = vi.hoisted(() => new Map<string, number>());
 
 vi.mock("./message-view", async () => {
+  const { createPortal } = await import("react-dom");
   const { createElement, memo } = await import("react");
   return {
     MessageView: memo(function MessageView({
@@ -24,17 +27,12 @@ vi.mock("./message-view", async () => {
       return createElement("div", {
         "data-testid": `message-${message.id}`,
         "data-separate-answer": separateAnswers ? "linked" : undefined,
+        children:
+          message.id === "second" ? createPortal(<div data-testid="popup" />, document.body) : null,
       });
     }),
   };
 });
-
-vi.mock("@lingui/react/macro", () => ({
-  Trans: ({ children }: { children: ReactNode }) => children,
-  useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values),
-  }),
-}));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -69,7 +67,15 @@ function message(id: string, text: string): ThreadMessage {
   };
 }
 
-function Host({ messages }: { messages: ThreadMessage[] }) {
+function Host({
+  messages,
+  onReply,
+  running = false,
+}: {
+  messages: ThreadMessage[];
+  onReply?: (message: ThreadMessage) => void;
+  running?: boolean;
+}) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const artifactTarget = useMemo(() => ({ botId: "bot" }), []);
   const none = useMemo(() => new Set<string>(), []);
@@ -100,12 +106,12 @@ function Host({ messages }: { messages: ThreadMessage[] }) {
       loadingOlder={false}
       answerableAskIds={none}
       dismissableAskIds={none}
-      running={false}
+      running={running}
       workingBots={[]}
       onLoadOlder={reply}
       onOpenBot={reply}
       onAnswer={answer}
-      onReply={reply}
+      onReply={onReply ?? reply}
       onMarkUnread={reply}
       onQuote={quote}
       onReact={react}
@@ -124,6 +130,23 @@ function Host({ messages }: { messages: ThreadMessage[] }) {
     />
   );
 }
+
+it("keeps an active retry visible while another bot writes and hides it once cleared", () => {
+  const retry: ThreadMessage = {
+    ...message("progress:one", ""),
+    botId: "one",
+    blocks: [{ kind: "progress", activity: true, modelRetry: true, text: "Fallback" }],
+  };
+  const writing: ThreadMessage = {
+    ...message("progress:two", ""),
+    botId: "two",
+    blocks: [{ kind: "progress", text: "Draft" }],
+  };
+  act(() => root.render(<Host running messages={[retry, writing]} />));
+  expect(container.textContent).toContain(MODEL_RETRY_ACTIVITY);
+  act(() => root.render(<Host running messages={[writing]} />));
+  expect(container.textContent).not.toContain(MODEL_RETRY_ACTIVITY);
+});
 
 it.each([false, true])(
   "leaves an unchanged message unrendered when a later one updates (mentions: %s)",
@@ -216,3 +239,119 @@ it.each(["Build a plan", "👍"])(
     ).toBeNull();
   },
 );
+
+it("animates a reaction that lands while the chat is open, not the ones already there", () => {
+  const target = message("target", "Hello");
+  const reaction = (id: string, emoji: string): ThreadMessage => ({
+    ...message(id, emoji),
+    seq: 2,
+    role: "user",
+    replyToMessageId: "target",
+  });
+  const motions = () =>
+    [...container.querySelectorAll("[data-testid=message-reactions] [data-motion]")].map((chip) =>
+      chip.getAttribute("data-motion"),
+    );
+  act(() => root.render(<Host messages={[target, reaction("r1", "👍")]} />));
+  expect(motions()).toEqual(["still"]);
+  act(() => root.render(<Host messages={[target, reaction("r1", "👍"), reaction("r2", "🎉")]} />));
+  expect(motions()).toEqual(["still", "enter"]);
+  act(() => root.render(<Host messages={[target]} />));
+  expect(motions()).toEqual(["exit", "exit"]);
+});
+
+it("replies to the swiped message on release and leaves controls alone", () => {
+  const target = message("second", "Reply here");
+  const reply = vi.fn();
+  act(() =>
+    root.render(<Host messages={[message("pending:first", "Sending"), target]} onReply={reply} />),
+  );
+  const bubble = container.querySelector('[data-testid="message-second"]')!;
+  const button = document.createElement("button");
+  const audio = document.createElement("audio");
+  const video = document.createElement("video");
+  audio.controls = video.controls = true;
+  bubble.append(button, audio, video);
+  function touch(node: Element, type: string, pageX: number) {
+    const points = [{ pageX, pageY: 100 } as Touch];
+    return node.dispatchEvent(
+      new TouchEvent(type, {
+        cancelable: true,
+        bubbles: true,
+        touches: type === "touchend" ? [] : points,
+        changedTouches: points,
+      }),
+    );
+  }
+  for (const node of [
+    button,
+    audio,
+    video,
+    document.querySelector('[data-testid="popup"]')!,
+    container.querySelector('[data-testid="message-pending:first"]')!,
+  ]) {
+    touch(node, "touchstart", 100);
+    expect(touch(node, "touchend", 170)).toBe(true);
+  }
+  touch(bubble, "touchstart", 100);
+  touch(bubble, "touchmove", 170);
+  document.body.dispatchEvent(
+    new TouchEvent("touchstart", { bubbles: true, touches: [{}, {}] as Touch[] }),
+  );
+  touch(bubble, "touchend", 170);
+  touch(bubble, "touchstart", 100);
+  touch(bubble, "touchmove", 170);
+  expect(reply).not.toHaveBeenCalled();
+  touch(bubble, "touchend", 170);
+  expect(reply).toHaveBeenCalledExactlyOnceWith(target);
+  reply.mockClear();
+  button.dataset.messageAttachment = "";
+  const photo = document.createElement("img");
+  button.append(photo);
+  touch(photo, "touchstart", 100);
+  expect(touch(photo, "touchend", 100)).toBe(true);
+  expect(reply).not.toHaveBeenCalled();
+  touch(photo, "touchstart", 100);
+  touch(photo, "touchmove", 170);
+  expect(touch(photo, "touchend", 170)).toBe(false);
+  expect(reply).toHaveBeenCalledExactlyOnceWith(target);
+});
+
+it("shows only the pointed exchange in the point panel, the bot alone first and then dots before what it is doing", () => {
+  const at = (id: string, seq: number): ThreadMessage => ({ ...message(id, id), seq });
+  const show = (live?: MessageBlock[]) =>
+    act(() =>
+      root.render(
+        <PointPanelContext value={{ icons: new Map(), since: 5, ...pointPanelParts }}>
+          <Host
+            messages={[
+              at("old", 3),
+              at("asked", 5),
+              at("answer", 6),
+              ...(live ? [{ ...at("progress:run", 0), blocks: live }] : []),
+            ]}
+            running
+          />
+        </PointPanelContext>,
+      ),
+    );
+  const working = () => container.querySelector<HTMLElement>('[data-testid="point-working"]');
+  const dots = () => working()?.querySelector(':scope > [aria-hidden="true"]');
+  show();
+  expect(container.querySelector('[data-testid="message-old"]')).toBeNull();
+  for (const id of ["asked", "answer"])
+    expect(container.querySelector(`[data-testid="message-${id}"]`)).not.toBeNull();
+  expect(container.textContent).not.toContain("Open in Anviq Agents");
+  expect(working()?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Thinking…");
+  expect(working()?.textContent).toBe("");
+  expect(dots()).toBeNull();
+  show([{ kind: "progress", text: "Using service: Linear", activity: true }]);
+  expect(working()?.textContent).toBe("Working in Linear");
+  expect(dots()?.children).toHaveLength(3);
+  expect(working()?.querySelector('[role="img"]')).toBeNull();
+  show([{ kind: "progress", text: "Fallback", activity: true, modelRetry: true }]);
+  expect(working()?.textContent).toBe(MODEL_RETRY_ACTIVITY);
+  show([{ kind: "steps", steps: [{ label: "Used Linear", count: 1 }] }]);
+  expect(working()?.textContent).toBe("Putting it together");
+  expect(dots()?.children).toHaveLength(3);
+});

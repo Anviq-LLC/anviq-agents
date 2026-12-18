@@ -12,6 +12,7 @@ import {
   waitForScreenPage,
 } from "@anviq/core";
 import { computerPreviewPlaceholder } from "@anviq/i18n/computer-preview";
+import { computerLabel } from "@anviq/i18n/computer-usage";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -44,7 +45,6 @@ import { errorText } from "../lib/api/user-error";
 import { stacksAtTextScale } from "../lib/appearance/text-scale";
 import {
   COMPUTER_LIFECYCLE_TIMEOUT_MS,
-  computerLabel,
   controlLabel,
   embeddableScreenUrl,
   fromScreenPage,
@@ -452,7 +452,7 @@ export default function Computer() {
   const retryScreenAction = screenRetry ? (
     <NativeActionButton
       style={{ marginBottom: 16 }}
-      label={t`Retry screen`}
+      label={t`Reconnect`}
       prominence="primary"
       size="default"
       onPress={() => {
@@ -587,6 +587,7 @@ export default function Computer() {
           <ComputerReleaseActions
             takeoverRequested={computer?.takeoverRequested ?? false}
             onRelease={releaseComputer}
+            disabled={releasing}
           />
         ) : (
           <NativeActionButton
@@ -681,6 +682,7 @@ export default function Computer() {
                   <ComputerReleaseActions
                     takeoverRequested={computer?.takeoverRequested ?? false}
                     onRelease={releaseComputer}
+                    disabled={releasing}
                   />
                 ) : (
                   <NativeActionButton
@@ -772,9 +774,11 @@ export default function Computer() {
 function ComputerReleaseActions({
   takeoverRequested,
   onRelease,
+  disabled,
 }: {
   takeoverRequested: boolean;
   onRelease: (reason?: ComputerReleaseReason) => Promise<void>;
+  disabled: boolean;
 }) {
   const { t } = useLingui();
   const actions: Array<{ label: string; reason?: ComputerReleaseReason; primary?: boolean }> =
@@ -792,6 +796,7 @@ function ComputerReleaseActions({
           label={action.label}
           prominence={action.primary ? "primary" : "secondary"}
           fill={false}
+          disabled={disabled}
           style={{ alignSelf: "center" }}
           onPress={() => void onRelease(action.reason)}
         />

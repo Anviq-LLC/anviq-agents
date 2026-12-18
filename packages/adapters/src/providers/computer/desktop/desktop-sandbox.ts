@@ -41,12 +41,16 @@ import {
   WorkspacePathError,
 } from "../../../computers/screens/computer-support.js";
 import {
+  isAllowedDesktopPath,
+  normalizeDesktopWorkspacePath,
+} from "../../../computers/screens/desktop-sandbox-paths.js";
+import {
   isTaggedCacheDirectory,
   shouldSkipPortableWorkspaceFile,
 } from "../../../storage/workspace-save-policy.js";
+import { directCommandArgv } from "./desktop-command-argv.js";
 import type { NativeProcessTree } from "./desktop-process-tree.js";
 import { spawnOwnedCommand } from "./desktop-process-tree.js";
-import { isAllowedDesktopPath, normalizeDesktopWorkspacePath } from "./desktop-sandbox-paths.js";
 import type { Win32FileHandle } from "./desktop-sandbox-win32-path.js";
 import {
   createExclusiveChildViaDirectoryFdWin32,
@@ -894,20 +898,6 @@ async function* walkDesktopWorkspace(
 function resolveExecuteCwd(requestCwd: string | undefined, home: string) {
   if (!requestCwd || requestCwd === "/home/anviq" || requestCwd === "/home/user") return home;
   return path.resolve(home, requestCwd);
-}
-
-/** Batch files require cmd.exe and cannot be executed directly. */
-const WINDOWS_SHELL_SCRIPT = /\.(?:bat|cmd)$/i;
-
-/**
- * Argv for `spawn` with `shell: false`. Punctuation in paths and arguments is literal.
- */
-function directCommandArgv(argv: readonly string[]): string[] | undefined {
-  if (!Array.isArray(argv) || argv.length === 0) return undefined;
-  if (argv.some((arg) => typeof arg !== "string" || arg.includes("\0"))) return undefined;
-  const command = argv[0];
-  if (!command || WINDOWS_SHELL_SCRIPT.test(command)) return undefined;
-  return [...argv];
 }
 
 async function* streamLocalCommand(

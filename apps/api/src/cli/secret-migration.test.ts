@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { EncryptedSecretStore, InfisicalSecretStore, migrateSecrets } from "@anviq/adapters";
 import type { PrismaClient, SpaceKeyRecord } from "@anviq/db";
-import { ContentKeyRing, encryptText, LocalKeyProvider } from "@anviq/db";
+import { ContentKeyRing, encryptText, LocalKeyProvider, Prisma } from "@anviq/db";
 import { describe, expect, it, vi } from "vitest";
 import { infisicalFake } from "../../../../packages/adapters/src/secrets/secret-store-fake.js";
 import { createSecretMigrationRepository } from "./secret-migration.js";
@@ -88,6 +88,11 @@ describe("migration persistence", () => {
     const f = fixture();
     const row = (await f.repository.rows()[Symbol.asyncIterator]().next()).value!;
     expect(await f.repository.replace(row, "fake-next")).toBe(true);
+    expect(f.updateMany("secret")).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { ciphertext: "fake-next", modelDisplay: Prisma.DbNull },
+      }),
+    );
     expect(await f.repository.replace(row, "fake-stale")).toBe(false);
     f.tables.secret.splice(0, 1);
     expect(await f.repository.replace(row, "fake-deleted")).toBe(false);

@@ -1,39 +1,54 @@
 // @vitest-environment jsdom
 
 import type { Bot, ComputerStatus, Me, ThreadMessage, ThreadSnapshot } from "@anviq/contracts";
-import { flush as flushTimer } from "@anviq/core/test-async";
+import { THREAD_MESSAGE_TEXT_MAX_LENGTH } from "@anviq/contracts";
+import { deferred, flush as flushTimer } from "@anviq/core/test-async";
+import { i18n } from "@lingui/core";
 import { act } from "react";
-import type { Root } from "react-dom/client";
-import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { composerHoldsUnsavedWork } from "../../../lib/composer/composer-draft";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  clearComposerDrafts,
+  composerHoldsUnsavedWork,
+  forgetUnsavedDrafts,
+} from "../../../lib/composer/composer-draft";
+import { uploadArtifactFile } from "../../../lib/pages/artifact-open";
 import type { PageSession } from "../../../lib/pages/pages";
 import { createPageSession } from "../../../lib/pages/pages";
+import { createQueryRoot } from "../../../lib/query/query-root.test-support";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
+import { loadPointAskUi } from "../point-ask/point-ask-lazy";
+import { usePointAsk } from "../point-ask/use-point-ask";
 import { useComposerActions } from "./use-composer-actions";
 
-vi.mock("@lingui/react/macro", () => {
-  // One t per module, like the real catalog: a new t per render would recreate
-  // every callback and hide stale-closure bugs.
-  const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
-    parts.reduce((text, part, index) => `${text}${index > 0 ? values[index - 1] : ""}${part}`, "");
-  return { useLingui: () => ({ t }) };
-});
+vi.mock("../../../lib/query/rpc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/query/rpc")>()),
+  rpcForSpace: () => rpc,
+  createSpaceRpc: () => rpc,
+}));
 vi.mock("../../../lib/composer/prepare-image", () => ({
   canPrepareImage: () => false,
   prepareImage: async (file: File) => file,
+}));
+vi.mock("../../../lib/pages/artifact-open", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/pages/artifact-open")>()),
+  uploadArtifactFile: vi.fn(),
 }));
 
 type Rpc = {
   routines: { testRun: ReturnType<typeof vi.fn> };
   artifacts: { create: ReturnType<typeof vi.fn> };
-  threads: { send: ReturnType<typeof vi.fn>; sendWithRoutines: ReturnType<typeof vi.fn> };
+  threads: {
+    get: ReturnType<typeof vi.fn>;
+    send: ReturnType<typeof vi.fn>;
+    sendWithRoutines: ReturnType<typeof vi.fn>;
+    retry: ReturnType<typeof vi.fn>;
+  };
 };
 
 let rpc: Rpc;
 let me: Me | null;
-let navigate: ReturnType<typeof vi.fn>;
-let root: Root;
+let navigate: ReturnType<typeof vi.fn<(path: string) => void>>;
+let root: ReturnType<typeof createQueryRoot>;
 let latest: ReturnType<typeof useComposerActions>;
 let pageSession: PageSession;
 let activeChat: string;
@@ -61,6 +76,7 @@ function ref<T>(current: T) {
 function Harness({ extras }: { extras?: Record<string, unknown> }) {
   latest = useComposerActions({
     ...extras,
+    pointAsk: usePointAsk({ bots: botsRef.current, activeBotId: activeChat, navigate, me }),
     rpc: rpc as unknown as ReturnType<typeof createSpaceRpc>,
     pageSession,
     activeId: activeChat,
@@ -98,6 +114,7 @@ async function flush() {
 }
 
 beforeEach(() => {
+  i18n.loadAndActivate({ locale: "en", messages: {} });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   me = null;
   navigate = vi.fn();
@@ -110,12 +127,13 @@ beforeEach(() => {
   terminalRunReceipts.current = new Set();
   computerRef.current = null;
   pageSession = createPageSession();
+  vi.mocked(uploadArtifactFile).mockReset();
   rpc = {
     routines: { testRun: vi.fn() },
     artifacts: { create: vi.fn() },
-    threads: { send: vi.fn(), sendWithRoutines: vi.fn() },
+    threads: { get: vi.fn(), send: vi.fn(), sendWithRoutines: vi.fn(), retry: vi.fn() },
   };
-  root = createRoot(document.createElement("div"));
+  root = createQueryRoot(document.createElement("div"));
   act(() => root.render(<Harness />));
 });
 
@@ -158,8 +176,8 @@ it("removes only the picked attachment when name, size and date match another", 
 it("keeps an attachment added while a send is in flight", async () => {
   const fileA = new File(["a"], "a.txt", { type: "text/plain" });
   const fileB = new File(["b"], "b.txt", { type: "text/plain" });
-  rpc.artifacts.create.mockImplementation(async ({ name }: { name: string }) => ({
-    id: `artifact-${name}`,
+  vi.mocked(uploadArtifactFile).mockImplementation(async (_target, _file, meta) => ({
+    id: `artifact-${meta.name}`,
   }));
   let finishSend!: () => void;
   rpc.threads.send.mockReturnValue(
@@ -191,11 +209,14 @@ it("discards a deleted chat's attachments with their previews and unsaved-work f
   try {
     act(() => void latest.onAttachmentPick([file]));
     expect(composerHoldsUnsavedWork()).toBe(true);
+    forgetUnsavedDrafts({ botId: "bot-1" });
     act(() => latest.discardThreadAttachments("bot-1"));
+    act(() => void latest.onAttachmentPick([file]));
     expect(latest.activePendingAttachments).toEqual([]);
     expect(revoke).toHaveBeenCalledWith("blob:preview-a");
     expect(composerHoldsUnsavedWork()).toBe(false);
   } finally {
+    clearComposerDrafts();
     create.mockRestore();
     revoke.mockRestore();
   }
@@ -275,6 +296,57 @@ it("does not send another chat's attachments from the open chat", async () => {
   );
   switchChat("bot-1");
   expect(latest.activePendingAttachments.map((pending) => pending.file)).toEqual([file]);
+});
+
+it("keeps files picked in a bot's private chat out of its shared chat", async () => {
+  const file = new File(["a"], "a.txt", { type: "text/plain" });
+  activeSnapshot = {
+    botId: "bot-1",
+    threadId: "private-1",
+    messages: [],
+  } as unknown as ThreadSnapshot;
+  act(() => root.render(<Harness />));
+  act(() => void latest.onAttachmentPick([file]));
+  activeSnapshot = {
+    botId: "bot-1",
+    threadId: "shared-1",
+    messages: [],
+  } as unknown as ThreadSnapshot;
+  act(() => root.render(<Harness />));
+  expect(latest.activePendingAttachments).toEqual([]);
+  rpc.threads.send.mockResolvedValue({ runId: "run-1", taskId: "task-1" });
+  await act(async () => {
+    await latest.sendMessage("hello", [], "nonce-2");
+  });
+  expect(rpc.artifacts.create).not.toHaveBeenCalled();
+  expect(rpc.threads.send).toHaveBeenCalledWith(
+    expect.objectContaining({ artifactIds: undefined, expectedThreadId: "shared-1" }),
+  );
+  activeSnapshot = {
+    botId: "bot-1",
+    threadId: "private-1",
+    messages: [],
+  } as unknown as ThreadSnapshot;
+  act(() => root.render(<Harness />));
+  expect(latest.activePendingAttachments.map((pending) => pending.file)).toEqual([file]);
+});
+
+it("drops a reply picked in a bot's private chat when the bot moves to its shared chat", () => {
+  activeSnapshot = {
+    botId: "bot-1",
+    threadId: "private-1",
+    messages: [replyCandidate("m-1")],
+  } as unknown as ThreadSnapshot;
+  act(() => root.render(<Harness />));
+  act(() => latest.replyToMessage(replyCandidate("m-1")));
+  expect(latest.replyTarget).not.toBeNull();
+  activeSnapshot = {
+    botId: "bot-1",
+    threadId: "shared-1",
+    messages: [],
+  } as unknown as ThreadSnapshot;
+  act(() => root.render(<Harness />));
+  expect(latest.replyTarget).toBeNull();
 });
 
 const digest = { kind: "routine" as const, id: "routine-1", name: "digest" };
@@ -362,6 +434,27 @@ it("opens a mentioned group without running anything", async () => {
   expect(rpc.threads.send).not.toHaveBeenCalled();
 });
 
+it.each(["bot-2", "bot-1"])(
+  "keeps the selected chat %s when a group send finishes late",
+  async (selectedChat) => {
+    const team = { kind: "group" as const, id: "group-2", name: "Team" };
+    const response = deferred<{ runId: string; taskId: string; seq: number }>();
+    rpc.threads.send.mockReturnValueOnce(response.promise);
+    let submitted!: Promise<boolean>;
+    act(() => {
+      submitted = latest.sendMessage("@Team hi all", [team], "nonce-1");
+    });
+    expect(rpc.threads.send).toHaveBeenCalledWith(expect.objectContaining({ groupId: "group-2" }));
+    switchChat("bot-2");
+    if (selectedChat !== "bot-2") switchChat(selectedChat);
+    await act(async () => {
+      response.resolve({ runId: "run-1", taskId: "task-1", seq: 1 });
+      expect(await submitted).toBe(true);
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  },
+);
+
 it("asks the chat to follow on submit, before the send lands", async () => {
   let finishSend!: () => void;
   rpc.threads.send.mockReturnValue(
@@ -374,9 +467,12 @@ it("asks the chat to follow on submit, before the send lands", async () => {
     sent = latest.sendMessage("hello", [], "nonce-1");
   });
   expect(latest.sentCount).toBe(1);
+  expect(latest.pendingSendBotId).toBe("bot-1");
   finishSend();
   await act(async () => void (await sent));
   expect(latest.sentCount).toBe(1);
+  expect(latest.pendingSendBotId).toBeUndefined();
+  expect(latest.sentRunIds.current.has("run-1")).toBe(true);
 
   rpc.threads.sendWithRoutines.mockResolvedValue({ routineRunIds: ["routine-run"] });
   expect(await send("@digest", [digest])).toBe(true);
@@ -419,7 +515,7 @@ it("names the open page only on text the chat itself sends", async () => {
 
 it("reuses an attachment's upload nonce across send retries", async () => {
   const file = new File(["a"], "a.txt", { type: "text/plain" });
-  rpc.artifacts.create.mockResolvedValue({ id: "artifact-1" });
+  vi.mocked(uploadArtifactFile).mockResolvedValue({ id: "artifact-1" });
   rpc.threads.send.mockRejectedValueOnce(new Error("offline"));
   act(() => void latest.onAttachmentPick([file]));
 
@@ -428,9 +524,9 @@ it("reuses an attachment's upload nonce across send retries", async () => {
   // send nonce and must still reach the artifact the first upload created.
   expect(await latest.sendMessage("hello again", [], "nonce-2")).toBe(true);
 
-  expect(rpc.artifacts.create).toHaveBeenCalledTimes(2);
-  const firstCall = rpc.artifacts.create.mock.calls[0]![0] as { clientNonce?: string };
-  const retryCall = rpc.artifacts.create.mock.calls[1]![0] as { clientNonce?: string };
+  expect(uploadArtifactFile).toHaveBeenCalledTimes(2);
+  const firstCall = vi.mocked(uploadArtifactFile).mock.calls[0]![2];
+  const retryCall = vi.mocked(uploadArtifactFile).mock.calls[1]![2];
   expect(firstCall.clientNonce).toBe(retryCall.clientNonce);
   expect(firstCall.clientNonce).toContain("bot-1");
   expect(rpc.threads.send).toHaveBeenLastCalledWith(
@@ -443,7 +539,7 @@ function replyCandidate(id: string): ThreadMessage {
 }
 
 it("keeps a reply picked while an older message send is in flight", async () => {
-  act(() => latest.setReplyTarget(replyCandidate("m-1")));
+  act(() => latest.replyToMessage(replyCandidate("m-1")));
   let finishSend!: () => void;
   rpc.threads.send.mockReturnValue(
     new Promise((resolve) => {
@@ -456,10 +552,7 @@ it("keeps a reply picked while an older message send is in flight", async () => 
   });
   await flush();
   const pickedMeanwhile = replyCandidate("m-2");
-  act(() => {
-    latest.setReplyTarget(pickedMeanwhile);
-    latest.setReplyQuote("picked while sending");
-  });
+  act(() => latest.addQuote(pickedMeanwhile, "picked while sending"));
 
   finishSend();
   await act(async () => void (await sent));
@@ -471,7 +564,7 @@ it("keeps a reply picked while an older message send is in flight", async () => 
 });
 
 it("keeps a reply picked while a routines-only send is in flight", async () => {
-  act(() => latest.setReplyTarget(replyCandidate("m-1")));
+  act(() => latest.replyToMessage(replyCandidate("m-1")));
   let finishSend!: () => void;
   rpc.threads.sendWithRoutines.mockReturnValue(
     new Promise((resolve) => {
@@ -484,7 +577,7 @@ it("keeps a reply picked while a routines-only send is in flight", async () => {
   });
   await flush();
   const pickedMeanwhile = replyCandidate("m-2");
-  act(() => latest.setReplyTarget(pickedMeanwhile));
+  act(() => latest.replyToMessage(pickedMeanwhile));
 
   finishSend();
   await act(async () => void (await sent));
@@ -493,7 +586,7 @@ it("keeps a reply picked while a routines-only send is in flight", async () => {
 });
 
 it("clears the reply a finished send used when no newer one was picked", async () => {
-  act(() => latest.setReplyTarget(replyCandidate("m-1")));
+  act(() => latest.replyToMessage(replyCandidate("m-1")));
   rpc.threads.send.mockResolvedValue({ runId: "run-1", taskId: "task-1" });
 
   await act(async () => void (await latest.sendMessage("hello", [], "nonce-1")));
@@ -503,10 +596,7 @@ it("clears the reply a finished send used when no newer one was picked", async (
 
 it("keeps a newer excerpt of the same message picked while its older send is in flight", async () => {
   const message = replyCandidate("m-1");
-  act(() => {
-    latest.setReplyTarget(message);
-    latest.setReplyQuote("first excerpt");
-  });
+  act(() => latest.addQuote(message, "first excerpt"));
   let finishSend!: () => void;
   rpc.threads.send.mockReturnValue(
     new Promise((resolve) => {
@@ -518,27 +608,23 @@ it("keeps a newer excerpt of the same message picked while its older send is in 
     sent = latest.sendMessage("hello", [], "nonce-1");
   });
   await flush();
-  // Re-arming the same message object with a different excerpt must read as
-  // a newer pick, not as the reply the in-flight send still holds.
-  act(() => {
-    latest.setReplyTarget(message);
-    latest.setReplyQuote("second excerpt");
-  });
+  // A pick from the same message while the send is in flight is for the next reply.
+  act(() => latest.addQuote(message, "second excerpt"));
 
   finishSend();
   await act(async () => void (await sent));
 
   expect(latest.replyTarget).toBe(message);
-  expect(latest.replyQuote).toBe("second excerpt");
+  expect(latest.replyQuotes.map((quote) => quote.text)).toEqual(["second excerpt"]);
 });
 
 it("clears a reply re-picked as a fresh object after a thread refresh", async () => {
-  act(() => latest.setReplyTarget(replyCandidate("m-1")));
+  act(() => latest.replyToMessage(replyCandidate("m-1")));
   // A thread refresh replaces the message objects; picking the same message
   // again arms a fresh object with the same id and quote.
   activeSnapshot = { messages: [replyCandidate("m-1")] } as ThreadSnapshot;
   act(() => root.render(<Harness />));
-  act(() => latest.setReplyTarget(replyCandidate("m-1")));
+  act(() => latest.replyToMessage(replyCandidate("m-1")));
   rpc.threads.send.mockResolvedValue({ runId: "run-1", taskId: "task-1" });
 
   await act(async () => void (await latest.sendMessage("hello", [], "nonce-1")));
@@ -549,24 +635,352 @@ it("clears a reply re-picked as a fresh object after a thread refresh", async ()
   expect(latest.replyTarget).toBeNull();
 });
 
-it("clears a quoted reply re-picked as a fresh object after a thread refresh", async () => {
-  act(() => {
-    latest.setReplyTarget(replyCandidate("m-1"));
-    latest.setReplyQuote("same excerpt");
-  });
-  activeSnapshot = { messages: [replyCandidate("m-1")] } as ThreadSnapshot;
-  act(() => root.render(<Harness />));
-  act(() => {
-    latest.setReplyTarget(replyCandidate("m-1"));
-    latest.setReplyQuote("same excerpt");
-  });
+it("sends a reply made only of quotes, each with its comment", async () => {
+  act(() => latest.addQuote(replyCandidate("m-1"), "first excerpt"));
+  act(() => latest.addQuote(replyCandidate("m-2"), "second excerpt"));
+  act(() => latest.setQuoteComment(1, " why? "));
   rpc.threads.send.mockResolvedValue({ runId: "run-1", taskId: "task-1" });
 
-  await act(async () => void (await latest.sendMessage("hello", [], "nonce-1")));
+  await act(async () => void (await latest.sendMessage("", [], "nonce-1")));
 
   expect(rpc.threads.send).toHaveBeenCalledWith(
-    expect.objectContaining({ replyToMessageId: "m-1", replyQuote: "same excerpt" }),
+    expect.objectContaining({
+      text: undefined,
+      replyToMessageId: undefined,
+      replyQuotes: [
+        { messageId: "m-1", text: "first excerpt" },
+        { messageId: "m-2", text: "second excerpt", comment: "why?" },
+      ],
+    }),
   );
   expect(latest.replyTarget).toBeNull();
-  expect(latest.replyQuote).toBeNull();
+});
+
+it("starts the quotes over when a passage comes from another chat", () => {
+  act(() => latest.addQuote(replyCandidate("m-1"), "first excerpt"));
+  act(() => latest.setQuoteComment(0, "why?"));
+  act(() => latest.addQuote({ ...replyCandidate("m-2"), threadId: "t-other" }, "elsewhere"));
+
+  expect(latest.replyQuotes.map((quote) => quote.message.id)).toEqual(["m-2"]);
+});
+
+it("shows a reply made only of quotes at once", () => {
+  rpc.threads.send.mockReturnValue(deferred().promise);
+  activeSnapshot = { threadId: "t-1", messages: [] } as unknown as ThreadSnapshot;
+  act(() => latest.addQuote(replyCandidate("m-1"), "first excerpt"));
+  act(() => void latest.sendMessage("", [], "nonce-1"));
+
+  expect(latest.transcriptProps.transcript?.messages).toEqual([
+    expect.objectContaining({
+      id: "pending:nonce-1",
+      blocks: [],
+      replyQuotes: [{ messageId: "m-1", quote: "first excerpt" }],
+    }),
+  ]);
+});
+
+function failedReply(runId: string): ThreadSnapshot {
+  return {
+    run: {
+      id: runId,
+      status: "failed",
+      trigger: "user",
+      userId: "user-1",
+      error: "terminated",
+      retryable: true,
+    },
+  } as ThreadSnapshot;
+}
+
+function pendingRetry() {
+  const retry = deferred<{ runId: string }>();
+  rpc.threads.retry.mockReturnValue(retry.promise);
+  return retry.reject;
+}
+
+it("offers no retry anywhere while one is in flight, then offers another chat's", async () => {
+  me = { userId: "user-1" } as Me;
+  activeSnapshot = failedReply("run-1");
+  act(() => root.render(<Harness />));
+  const reject = pendingRetry();
+  act(() => void latest.retryRun?.());
+  expect(latest.retryRun).toBeUndefined();
+
+  activeSnapshot = failedReply("run-2");
+  switchChat("bot-2");
+  expect(latest.retryRun).toBeUndefined();
+  reject(new Error("Conflict"));
+  await flush();
+  expect(latest.retryRun).toBeDefined();
+  rpc.threads.retry.mockResolvedValue({ runId: "run-3" });
+  act(() => void latest.retryRun?.());
+  expect(rpc.threads.retry).toHaveBeenLastCalledWith({ botId: "bot-2", runId: "run-2" });
+});
+
+it("drops a late retry error once a newer failure is on screen", async () => {
+  me = { userId: "user-1" } as Me;
+  activeSnapshot = failedReply("run-1");
+  act(() => root.render(<Harness />));
+  const reject = pendingRetry();
+  act(() => void latest.retryRun?.());
+
+  activeSnapshot = failedReply("run-2");
+  act(() => root.render(<Harness />));
+  reject(new Error("Conflict"));
+  await flush();
+  expect(latest.sendError).toBeNull();
+  expect(latest.displayedRunErrorId).toBe("run-2");
+});
+
+it("shows a retry error for the failure still on screen", async () => {
+  me = { userId: "user-1" } as Me;
+  activeSnapshot = failedReply("run-1");
+  act(() => root.render(<Harness />));
+  const reject = pendingRetry();
+  act(() => void latest.retryRun?.());
+  reject(new Error("Conflict"));
+  await flush();
+  expect(latest.sendError).toBeTruthy();
+  expect(latest.retryRun).toBeUndefined();
+});
+
+it("holds the retry while a new message is sending", async () => {
+  me = { userId: "user-1" } as Me;
+  activeSnapshot = failedReply("run-1");
+  const send = deferred<unknown>();
+  rpc.threads.send.mockReturnValue(send.promise);
+  act(() => root.render(<Harness />));
+  expect(latest.retryRun).toBeDefined();
+  act(() => void latest.sendMessage("Never mind.", [], "nonce-retry"));
+  await flush();
+  expect(latest.retryRun).toBeUndefined();
+});
+
+it("shows a text send at once and keeps it when the follow-up refresh fails", async () => {
+  const reply = deferred<{ runId: string; taskId: string; seq: number }>();
+  rpc.threads.send.mockReturnValue(reply.promise);
+  activeSnapshot = { threadId: "t-1", messages: [] } as unknown as ThreadSnapshot;
+  refreshThread = () => Promise.reject(new Error("offline"));
+  let sent!: Promise<boolean>;
+  act(() => {
+    sent = latest.sendMessage("hello there", [], "nonce-1");
+  });
+  expect(latest.pendingSends).toEqual([
+    { threadKey: "bot-1", clientNonce: "nonce-1", text: "hello there", afterSeq: -1 },
+  ]);
+  expect(latest.transcriptProps.transcript?.messages.map((message) => message.id)).toEqual([
+    "pending:nonce-1",
+  ]);
+
+  reply.resolve({ runId: "run-1", taskId: "task-1", seq: 7 });
+  await act(async () => void (await sent));
+  await act(flushTimer);
+  // Accepted but not yet in the chat: it stays until the stored message arrives.
+  expect(latest.pendingSends).toEqual([
+    {
+      threadKey: "bot-1",
+      clientNonce: "nonce-1",
+      text: "hello there",
+      afterSeq: -1,
+      acceptedSeq: 7,
+    },
+  ]);
+});
+
+it("keeps every send of a quick run pending", async () => {
+  rpc.threads.send
+    .mockResolvedValueOnce({ runId: "run-1", taskId: "task-1", seq: 1 })
+    .mockResolvedValueOnce({ runId: "run-2", taskId: "task-2", seq: 2 });
+  await act(async () => void (await latest.sendMessage("first", [], "nonce-1")));
+  await act(async () => void (await latest.sendMessage("second", [], "nonce-2")));
+  expect(latest.pendingSends.map((pending) => [pending.text, pending.acceptedSeq])).toEqual([
+    ["first", 1],
+    ["second", 2],
+  ]);
+});
+
+it("drops a text send that fails", async () => {
+  const reply = deferred<never>();
+  rpc.threads.send.mockReturnValue(reply.promise);
+  let sent!: Promise<boolean>;
+  act(() => {
+    sent = latest.sendMessage("hello there", [], "nonce-1");
+  });
+  expect(latest.pendingSends.map((pending) => pending.text)).toEqual(["hello there"]);
+
+  reply.reject(new Error("offline"));
+  await act(async () => void (await sent));
+  expect(await sent).toBe(false);
+  expect(latest.pendingSends).toEqual([]);
+});
+
+it("refuses text over the message limit before any request and keeps the draft", async () => {
+  rpc.threads.send.mockResolvedValue({ runId: "run-1", taskId: "task-1" });
+  let accepted!: boolean;
+  await act(async () => {
+    accepted = await latest.sendMessage("a".repeat(THREAD_MESSAGE_TEXT_MAX_LENGTH + 1), [], "n-1");
+  });
+  expect(accepted).toBe(false);
+  expect(rpc.threads.send).not.toHaveBeenCalled();
+  expect(latest.sendError).toBe("Messages can be up to 100,000 characters.");
+  expect(latest.pendingSends).toEqual([]);
+
+  await act(async () => {
+    accepted = await latest.sendMessage("a".repeat(THREAD_MESSAGE_TEXT_MAX_LENGTH), [], "n-2");
+  });
+  expect(accepted).toBe(true);
+  expect(rpc.threads.send).toHaveBeenCalledTimes(1);
+});
+
+describe("in the Point and Ask window", () => {
+  const sources = [
+    { key: "k1", source: { app: "Mail", role: "message", label: "Invoice from Acme" } },
+    {
+      key: "k2",
+      source: { app: "Maps", role: "region", label: "Selected area" },
+      crop: "data:image/png;base64,iVBORw0KGgo=",
+    },
+  ] as const;
+
+  async function mountPointAsk(shared = false) {
+    me = { userId: "user-1", spaceId: "space-1" } as Me;
+    botsRef.current = [
+      {
+        id: "bot-1",
+        name: "Bot",
+        color: "#123456",
+        conversationMode: shared ? "shared" : "private",
+        threadId: "thread-1",
+      } as Bot,
+    ];
+    const bridge = {
+      state: vi.fn(async () => ({ session: 3, phase: "composing", sources, botId: "bot-1" })),
+      onState: vi.fn(() => () => undefined),
+      setBots: vi.fn(async () => undefined),
+      sent: vi.fn(async () => undefined),
+      close: vi.fn(async () => undefined),
+    };
+    (window as { anviqDesktop?: unknown }).anviqDesktop = { pointAsk: bridge };
+    act(() => root.unmount());
+    root = createQueryRoot(document.createElement("div"));
+    act(() => root.render(<Harness />));
+    await act(async () => void (await loadPointAskUi()));
+    return bridge;
+  }
+
+  afterEach(() => {
+    delete (window as { anviqDesktop?: unknown }).anviqDesktop;
+  });
+
+  it("sends each pick as its own source, the crop as an attachment of the same send", async () => {
+    const bridge = await mountPointAsk();
+    await flush();
+    vi.mocked(uploadArtifactFile).mockResolvedValue({ id: "artifact-crop" });
+    rpc.threads.send.mockResolvedValue({ runId: "run-1", taskId: "task-1" });
+
+    expect(await latest.sendMessage("Which is closer?", [], "nonce-1")).toBe(true);
+
+    const [target, file, meta] = vi.mocked(uploadArtifactFile).mock.calls[0]!;
+    expect(target).toEqual({ botId: "bot-1" });
+    expect((file as Blob).type).toBe("image/png");
+    expect(meta).toMatchObject({
+      expectedThreadId: "thread-1",
+      pointSource: "1",
+      clientNonce: "point:thread-1:3:k2",
+    });
+    expect(rpc.threads.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        botId: "bot-1",
+        text: "Which is closer?",
+        artifactIds: ["artifact-crop"],
+        pointSources: [
+          sources[0].source,
+          { ...sources[1].source, imageArtifactId: "artifact-crop" },
+        ],
+      }),
+    );
+    expect(bridge.sent).toHaveBeenCalledWith(3);
+  });
+
+  it("shows the panel exchange only in the chat it was sent to", async () => {
+    await mountPointAsk();
+    await flush();
+    vi.mocked(uploadArtifactFile).mockResolvedValue({ id: "artifact-crop" });
+    rpc.threads.send.mockResolvedValue({ runId: "run-1", taskId: "task-1", seq: 7 });
+
+    await act(async () => void (await latest.sendMessage("Which?", [], "nonce-1")));
+    act(() => root.render(<Harness />));
+    expect(latest.pointAsk?.since).toBe(7);
+    switchChat("bot-2");
+    expect(latest.pointAsk?.since).toBeNull();
+  });
+
+  it("blocks a shared chat before uploading anything", async () => {
+    await mountPointAsk(true);
+    await flush();
+    vi.mocked(uploadArtifactFile).mockResolvedValue({ id: "crop" });
+    await act(async () => {
+      expect(await latest.sendMessage("What?", [], "nonce")).toBe(false);
+    });
+    expect(uploadArtifactFile).not.toHaveBeenCalled();
+    expect(rpc.threads.send).not.toHaveBeenCalled();
+  });
+
+  it("does not upload picks when the bot changes before send", async () => {
+    await mountPointAsk();
+    await flush();
+    switchChat("bot-2");
+    await act(async () => {
+      expect(await latest.sendMessage("Which?", [], "nonce")).toBe(false);
+    });
+    expect(uploadArtifactFile).not.toHaveBeenCalled();
+    expect(rpc.threads.send).not.toHaveBeenCalled();
+  });
+
+  it.each(["chat", "user"])("does not send after the %s changes during upload", async (change) => {
+    const bridge = await mountPointAsk();
+    await flush();
+    const upload = deferred<{ id: string }>();
+    vi.mocked(uploadArtifactFile).mockReturnValue(upload.promise);
+    let pending!: Promise<boolean>;
+    act(() => {
+      pending = latest.sendMessage("What?", [], "nonce");
+    });
+    expect(uploadArtifactFile).toHaveBeenCalledOnce();
+    if (change === "chat") switchChat("bot-2");
+    else {
+      me = { userId: "user-2", spaceId: "space-1" } as Me;
+      act(() => root.render(<Harness />));
+    }
+    await act(async () => {
+      upload.resolve({ id: "crop" });
+      expect(await pending).toBe(false);
+    });
+    expect(rpc.threads.send).not.toHaveBeenCalled();
+    expect(bridge.sent).not.toHaveBeenCalled();
+  });
+
+  it("keeps the picks on a failed send and reuses the crop's upload on retry", async () => {
+    const bridge = await mountPointAsk();
+    await flush();
+    vi.mocked(uploadArtifactFile).mockResolvedValue({ id: "artifact-crop" });
+    rpc.threads.send.mockRejectedValueOnce(new Error("offline"));
+    rpc.threads.send.mockResolvedValueOnce({ runId: "run-1", taskId: "task-1" });
+
+    await act(async () => void (await latest.sendMessage("Which is closer?", [], "nonce-1")));
+    expect(bridge.sent).not.toHaveBeenCalled();
+    expect(await latest.sendMessage("Which is closer?", [], "nonce-2")).toBe(true);
+
+    const nonces = vi.mocked(uploadArtifactFile).mock.calls.map((call) => call[2].clientNonce);
+    expect(nonces).toHaveLength(2);
+    expect(nonces[0]).toBe(nonces[1]);
+    expect(bridge.sent).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves ordinary sends without screen sources", async () => {
+    rpc.threads.send.mockResolvedValue({ runId: "run-1", taskId: "task-1" });
+    expect(latest.pointAsk).toBeNull();
+    expect(await latest.sendMessage("hello", [], "nonce-1")).toBe(true);
+    expect(rpc.threads.send.mock.calls[0]![0].pointSources).toBeUndefined();
+  });
 });

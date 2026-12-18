@@ -17,7 +17,7 @@ export function MemoryDiff({ before, after }: { before: string; after: string })
             line.kind === "add"
               ? "text-success"
               : line.kind === "remove"
-                ? "text-destructive line-through"
+                ? "text-foreground/70 line-through"
                 : "text-muted-foreground"
           }
         >

@@ -1,37 +1,34 @@
-import type {
-  AdapterContext,
-  AgentToolExecutionObserver,
-  AutoReviewRequest,
-  ConnectorCall,
-} from "@anviq/adapter-kit";
+import type { AgentToolExecutionObserver, ConnectorCall } from "@anviq/adapter-kit";
 import {
-  applyJudgeDecision,
+  approvalEffectStatusSources,
   approvalModeFromPreference,
-  BACKGROUND_HELPER_TRIGGER,
+  approvalRuleLabel,
   batchActions,
+  clicksBeforeTyping,
   connectorKindFromToolName,
   connectorReadRequiresApproval,
+  connectorToolApprovalIdentity,
   connectorToolRequiresApproval,
   decisiveActionApprovalRules,
   displayName,
-  HELPER_RESULT_TRIGGER,
-  humanizeToolName,
   outboundSiteGate,
   outsideRunToolRequiresApproval,
+  ownComputerActionNeedsReview,
   planActionGate,
-  redactSecrets,
   repeatsDeniedAction,
   resolveActionApprovalForTools,
   SITE_SENDING_TOOLS,
   savedContextWriteNeedsReview,
+  textEditsGiven,
   toolRequiresApproval,
   toolRequiresExplicitApproval,
+  writesRoutinePrompt,
 } from "@anviq/core";
 import { normalizedHttpUrl, urlSite } from "@anviq/core/egress";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@anviq/core/node/approval-effect-key";
-import type { AuditEventInput } from "@anviq/db";
-import { recordAuditEvent, runSecretKind } from "@anviq/db";
-import { bestEffort } from "@anviq/logging";
+import type { Prisma } from "@anviq/db";
+import { readJsonColumn, runSecretKind } from "@anviq/db";
+import { z } from "zod";
 import type { ApprovalCardOptions } from "../../approvals/approval-ask.js";
 import {
   approvalActionName,
@@ -39,6 +36,8 @@ import {
   MAX_FETCH_URL_LENGTH,
 } from "../../approvals/approval-ask.js";
 import {
+  approvalRequestRoute,
+  approvalRoutesMatch,
   boundDirectApprovalDetails,
   DENIED_ACTION_ERROR,
   resolveDuplicateEffectGate,
@@ -46,16 +45,13 @@ import {
   uncertainEffectResult,
 } from "../../approvals/approval-effect.js";
 import { scheduleApprovalExpiry } from "../../approvals/approval-expiry.js";
-import type { AutoReviewChecker } from "../../approvals/auto-review.js";
 import {
   isAutoReviewCheckerConfigured,
-  redactToolArgsForReview,
   resolveAutoReviewChecker,
 } from "../../approvals/auto-review.js";
-import type { AutoReviewCandidate } from "../../approvals/auto-review-backups.js";
-import { reviewWithBackups } from "../../approvals/auto-review-backups.js";
-import { reviewOwnerMessages } from "../../approvals/review-owner-messages.js";
 import { pagePaymentPrecheck, paysWithWallet } from "../../billing/spending-gate.js";
+import { resumeDeviceInvocation } from "../../devices/execution/device-invocations.js";
+import { PHONE_APP_USAGE_TOOL } from "../../devices/tools/phone-app-usage.tool-definition.js";
 import { reportBotMessageWait } from "../../messaging/bot-messages.js";
 import { findConnectedModelCredential } from "../../models/model-selection.js";
 import { paidRequestEffect } from "../../payments/paid-request.js";
@@ -67,7 +63,7 @@ import { scheduleRunSecretsExpiry } from "../../secrets/run-secrets-expiry.js";
 import { ANVIQ_DOCS_URLS } from "../../tools/builtin-skills.prompt.js";
 import { CATALOG_LOAD, CATALOG_SEARCH } from "../../tools/lazy-tool-catalog.js";
 import { watchFromTool } from "../../tools/schedule-tools.js";
-import type { RunContext, RunTrust } from "../assembly/run-context.js";
+import type { RunContext } from "../assembly/run-context.js";
 import {
   isRunTainted,
   nextMutatingEffectOccurrence,
@@ -76,7 +72,6 @@ import {
   persistTurnCheckpoint,
 } from "../assembly/run-context.js";
 import { connectorTrustKeys } from "../assembly/run-trust.js";
-import type { ExecutorDeps } from "../executor/executor-deps.js";
 import {
   CATALOG_APPROVAL_TOOL,
   claimEffect,
@@ -86,15 +81,27 @@ import {
 } from "../lifecycle/run-effects.js";
 import { enqueueSteeringContinuation, renewRunLease } from "../lifecycle/run-lifecycle.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
-import { autoReviewCheckerProvider, includedAutoReviewChecker } from "../turn/run-auto-review.js";
+import { publishNarrationBeforeAsk } from "../lifecycle/run-progress.js";
 import { refusal } from "../turn/tool-refusal.js";
+import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolRequest } from "./run-tool-request.js";
+import { prepareScheduleUpdateApproval } from "./run-tool-request.js";
+import { reviewToolCall } from "./run-tool-review.js";
 import { BUILTIN_AGENT_TOOL_NAMES, READ_ONLY_AGENT_TOOLS } from "./run-tool-selection.js";
+import { SUGGEST_APPROVAL_RULE } from "./run-tools-approval-rules.js";
 import { callMediaTool } from "./run-tools-files.js";
 import { callPaidService } from "./run-tools-integrations.js";
-import { USER_COMPUTER_TOOLS, userComputerGate } from "./run-tools-user-computer.js";
+import {
+  USER_COMPUTER_TOOLS,
+  userComputerCallRefusal,
+  userComputerGate,
+} from "./run-tools-user-computer.js";
 
 export type AppliedEffect = Awaited<ReturnType<typeof recordEffect>>;
+
+const RoutineEditRequestSchema = z.object({
+  expected: z.object({ prompt: z.string(), name: z.string().optional() }),
+});
 
 /** A tool call that passed its approval gate, as tool handlers receive it. */
 export interface ToolCall {
@@ -118,7 +125,10 @@ export interface ToolCall {
   /** This call moved its effect to executing. request_secret can hand the claim back. */
   claimedEffect: boolean;
   /** Store the result on the effect; false when it could not be stored. */
-  readonly persistEffectResult: (result: unknown) => Promise<boolean>;
+  readonly persistEffectResult: (
+    result: unknown,
+    tx?: Prisma.TransactionClient,
+  ) => Promise<boolean>;
   /** Store the result and return it, or an uncertain-effect result when storing failed. */
   readonly finish: (result: unknown) => Promise<unknown>;
   /** Claim the effect to execute it, or return what an earlier attempt already settled. */
@@ -130,22 +140,6 @@ export type ToolHandlers = Record<string, ToolHandler>;
 
 type GateOutcome = { result: unknown; replayed?: true } | { call: ToolCall };
 
-type ToolReview = {
-  name: string;
-  args: Record<string, unknown>;
-  connectorKind: ReturnType<typeof connectorKindFromToolName>;
-  newSite: boolean;
-  savedContextWrite: boolean;
-  fetchUrl: string | undefined;
-  matchingRules: ReturnType<typeof resolveActionApprovalForTools>["matchingRules"];
-  gated: boolean;
-  applied: AppliedEffect | undefined;
-  injectedReview: ExecutorDeps["autoReview"];
-  checker: AutoReviewChecker | null | undefined;
-  reviewSettings: Awaited<ReturnType<RunTrust["loadApprovalModel"]>> | null;
-  memberChecker: boolean;
-};
-
 /**
  * Decide whether a resolved call runs, asks the owner, is reviewed, or is refused, and record
  * the effect it claims. Returns the result to hand back when the call stops here.
@@ -156,8 +150,8 @@ export async function gateToolCall(
   observer: AgentToolExecutionObserver | undefined,
 ): Promise<GateOutcome> {
   const { deps, run, runId, context } = ctx;
-  const { name, executionId, connectorCall, resolvedTool, nextApprovedTool, approvedEffectKey } =
-    request;
+  const { name, executionId, resolvedTool, nextApprovedTool, approvedEffectKey } = request;
+  let { connectorCall } = request;
   const { replayEffectToolName } = request;
   let { args, effectRequest } = request;
   const viaConnector = !BUILTIN_AGENT_TOOL_NAMES.has(name);
@@ -169,10 +163,35 @@ export async function gateToolCall(
   // A batch tool names the actions it runs in its arguments, so rules and the read/write
   // check look at each action, never the batch tool. An entry naming no action asks.
   const batch = connectorTool?.batch ? batchActions(connectorTool.batch, args) : undefined;
+  const approvalScope = connectorTool?.batch?.approvalScope;
+  if (approvalScope) {
+    const binding = batch?.complete
+      ? await approvalScope.resolve(batch.actions, context.signal)
+      : undefined;
+    if (context.signal.aborted) return { result: pauseForApproval(ctx) };
+    if (!binding) {
+      return {
+        result: refusal(
+          "connector_actions_unresolved",
+          "Could not verify every action on this connection.",
+        ),
+      };
+    }
+    connectorCall = { ...connectorCall, approvalBinding: binding };
+  }
   const unidentifiedAction = Boolean(batch && !batch.complete);
-  const approvalName = connectorCall.route?.connectionId ? connectorCall.route.toolName : name;
-  const approvalToolNames = batch?.actions.length ? batch.actions : [approvalName];
-  // Search and load return a list or a schema. They never call the connector.
+  const { name: approvalName, aliases: approvalAliases } = connectorToolApprovalIdentity(
+    name,
+    connectorCall.route,
+    connectorTool?.previousName,
+  );
+  const attachesScreenshot = name === "attach_file" && args.screenshot === true;
+  const approvalToolNames = batch?.actions.length
+    ? batch.actions
+    : [approvalName, ...(attachesScreenshot ? ["computer_observe"] : [])];
+  const explicitApproval =
+    toolRequiresExplicitApproval(name) || connectorTool?.explicitApproval === true;
+  // Search and load return a list or a schema. They never read or change user data.
   const catalogControlRead =
     !connectorCall.route?.connectionId &&
     !connectorCall.route?.resourceId &&
@@ -180,18 +199,23 @@ export async function gateToolCall(
       connectorCall.route?.toolName === CATALOG_LOAD);
   // A batch tool declared as a write makes each of its actions one.
   const declaredReadOnlyFor = (toolName: string) =>
-    toolName === approvalName || toolName === name || declaredReadOnly === false
-      ? declaredReadOnly
-      : ctx.tools.connector.get(toolName)?.readOnly;
+    approvalScope
+      ? false
+      : toolName === approvalName || toolName === name || declaredReadOnly === false
+        ? declaredReadOnly
+        : ctx.tools.connector.get(toolName)?.readOnly;
+  const toolDiscoveryRead =
+    catalogControlRead ||
+    (connectorTool?.toolDiscovery === true && declaredReadOnly !== false && !batch);
   const connectorProviders = ctx.tools.connectedPlugins.map((plugin) => plugin.provider);
   const connectorKind = connectorKindFromToolName(approvalName, connectorProviders);
   const watch = name === "schedule_create" ? watchFromTool(args.watch) : undefined;
-  const httpWatch = watch?.kind === "http";
+  const urlWatch = watch?.kind === "http" || watch?.kind === "restock";
   // paid_request with only a purchase id sends the request its approval already named.
   const sendsToSite =
-    httpWatch || (SITE_SENDING_TOOLS.has(name) && (name === "web_fetch" || args.url !== undefined));
+    urlWatch || (SITE_SENDING_TOOLS.has(name) && (name === "web_fetch" || args.url !== undefined));
   const fetchUrl = sendsToSite
-    ? normalizedHttpUrl(String(httpWatch ? watch.url : (args.url ?? "")))
+    ? normalizedHttpUrl(String(urlWatch ? watch.url : (args.url ?? "")))
     : undefined;
   const fetchSite = fetchUrl ? urlSite(fetchUrl) : undefined;
   if (sendsToSite && !fetchSite)
@@ -205,7 +229,7 @@ export async function gateToolCall(
     };
   // The card, the stored effect and the request all use the URL the gate checked.
   if (fetchUrl) {
-    args = httpWatch ? { ...args, watch: { ...watch, url: fetchUrl } } : { ...args, url: fetchUrl };
+    args = urlWatch ? { ...args, watch: { ...watch, url: fetchUrl } } : { ...args, url: fetchUrl };
     effectRequest = name === "paid_request" ? paidRequestEffect(args) : args;
   }
   const connectorTrusts = connectorTrustKeys(
@@ -223,6 +247,7 @@ export async function gateToolCall(
             (name === "web_fetch" && ANVIQ_DOCS_URLS.includes(fetchUrl)) ||
             (await ctx.trust.loadTrustedSites()).has(fetchSite),
           rules: await ctx.trust.loadApprovalRules(),
+          toolName: name,
         })
       : "allow";
   // A tool watch repeats its read unattended, so it passes the read check that call would now.
@@ -235,11 +260,12 @@ export async function gateToolCall(
         connectorProviders,
       )
     : viaConnector &&
+        !toolDiscoveryRead &&
         !unidentifiedAction &&
-        (catalogControlRead ||
-          approvalToolNames.every(
-            (toolName) => !connectorToolRequiresApproval(toolName, declaredReadOnlyFor(toolName)),
-          ))
+        !explicitApproval &&
+        approvalToolNames.every(
+          (toolName) => !connectorToolRequiresApproval(toolName, declaredReadOnlyFor(toolName)),
+        )
       ? connectorTrusts
       : undefined;
   const connectorReadGated =
@@ -252,7 +278,7 @@ export async function gateToolCall(
     });
   // Unattended shell execution or repeated HTTP requests need a person's approval once;
   // neither an allow rule nor an automatic reviewer may create them.
-  const unattendedWatch = watch?.kind === "command" || httpWatch;
+  const unattendedWatch = watch?.kind === "command" || urlWatch;
   // A routine's prompt counts as the owner's words when it runs, so the sites it names are
   // ones its runs may fetch. Once outside content entered this run, a routine naming a site this
   // run was not given trusts the site for every later run, so its card offers no Always allow.
@@ -262,11 +288,12 @@ export async function gateToolCall(
       (name === "schedule_update" && Boolean(args.prompt))) &&
     (await isRunTainted(ctx)) &&
     (await ctx.trust.routineNamesNewSite(String(args.prompt ?? "")));
+  const changesMcpWatch = name === "schedule_update" && watchFromTool(args.watch)?.kind === "mcp";
   // An event trigger opens a standing way in for outside text (a chat app's every message, mail,
   // a webhook), so once outside content entered this run, its card offers no Always allow either.
   const routineAddsEvents =
     (name === "schedule_create" || name === "schedule_update" || name === "create_child_routine") &&
-    asksRoutineEvents(args.on) &&
+    (asksRoutineEvents(args.on) || watch?.kind === "mcp" || changesMcpWatch) &&
     (await isRunTainted(ctx));
   // A routine runs later as the owner's own words, so one written or rewritten after outside
   // content entered this run goes through the approval mode like any consequential action: text
@@ -274,15 +301,54 @@ export async function gateToolCall(
   const routineWrittenAfterOutside =
     (name === "schedule_create" ||
       name === "create_child_routine" ||
-      (name === "schedule_update" && (Boolean(args.prompt) || asksRoutineEvents(args.on)))) &&
+      (name === "schedule_update" &&
+        (writesRoutinePrompt(args) || asksRoutineEvents(args.on) || changesMcpWatch))) &&
     (await isRunTainted(ctx));
   const savedContextWriteReviewed = await savedContextWriteNeedsReview(name, () =>
     isRunTainted(ctx),
   );
+  // The page a call opens, or types into: opening one sends its whole URL to the site, like a
+  // fetch, and typing sends the text to the site of the page the browser last reported.
+  const opensPage = name === "browser_navigate" || name === "open_path";
+  const pageTarget =
+    name === "open_path"
+      ? args.path
+      : name === "browser_navigate"
+        ? args.url
+        : name === "browser_act" && !ctx.state.pageUrlUncertain && !clicksBeforeTyping(args)
+          ? ctx.state.pageUrl
+          : undefined;
+  const pageUrl = typeof pageTarget === "string" ? normalizedHttpUrl(pageTarget) : undefined;
+  const pageSite = pageUrl ? urlSite(pageUrl) : undefined;
+  const mode = approvalModeFromPreference(await ctx.trust.loadAutoReviewPreference());
+  // Only the approval model reads this, so only Auto looks for outside content here.
+  const ownComputerActionReviewed = await ownComputerActionNeedsReview(name, args, {
+    tainted: async () => mode === "auto" && (await isRunTainted(ctx)),
+    pageSiteGiven: async () =>
+      pageUrl !== undefined &&
+      pageSite !== undefined &&
+      outboundSiteGate({
+        site: pageSite,
+        // A search result's exact URL may be opened, as it may be fetched, but what the bot types
+        // or uploads there goes to a page outside content chose.
+        trusted:
+          (opensPage && ctx.trust.searchResultUrls.has(pageUrl)) ||
+          (await ctx.trust.loadTrustedSites()).has(pageSite),
+        rules: await ctx.trust.loadApprovalRules(),
+        toolName: name,
+      }) === "allow",
+  });
+  // A page opened on a new site is judged on its URL alone, as a fetch is, when the URL is short
+  // enough to show whole; a longer one is judged with the call's other arguments, under their limit.
+  const newPageUrl =
+    ownComputerActionReviewed && opensPage && pageSite && pageUrl!.length <= MAX_FETCH_URL_LENGTH
+      ? pageUrl
+      : undefined;
   // Outside text only ever informs the approval model: these go to it in Auto, and nowhere else.
   const reviewOnly =
     connectorReadGated ||
     savedContextWriteReviewed ||
+    ownComputerActionReviewed ||
     (Boolean(request.settingsChange) && (await isRunTainted(ctx)));
   const { purchase, cardUse, loginUse } = request;
   // Saved logins that ask first require the owner on every use, like saved cards.
@@ -291,10 +357,11 @@ export async function gateToolCall(
     request.heldForApproval ||
     paying ||
     unattendedWatch ||
+    explicitApproval ||
     routineWrittenAfterOutside ||
     siteGate === "new" ||
     unidentifiedAction ||
-    (!catalogControlRead &&
+    (!toolDiscoveryRead &&
       approvalToolNames.some(
         (toolName) =>
           toolRequiresApproval(toolName, viaConnector, declaredReadOnlyFor(toolName)) ||
@@ -303,7 +370,7 @@ export async function gateToolCall(
   // A reviewed call still fails closed when its review errors, and keeps its approval key.
   const gated = requiresApprovalByDefault || reviewOnly;
   // In Ask and Auto these ask a person every time, whatever started the run.
-  const mandatoryInAnyRun = paying || unattendedWatch || toolRequiresExplicitApproval(name);
+  const mandatoryInAnyRun = paying || unattendedWatch || explicitApproval;
   // Outside text may have asked for these, so an Always allow rule saved for calls the owner asked
   // for does not skip them; they still go through the approval mode.
   const ignoresAllowRules = routineWrittenAfterOutside || request.ignoresAllowRules;
@@ -312,19 +379,28 @@ export async function gateToolCall(
   const asksEveryTime =
     (unattendedWatch || scheduleNamesNewSite || routineAddsEvents || ignoresAllowRules) &&
     !toolRequiresApproval(name, viaConnector);
-  // Never ask runs everything else: only another owner's connection could have been steered into it.
-  const guardedInNeverAsk = name === "respond_agent_connection";
+  // Never ask refuses a capture that outside content could have requested.
+  const outsideScreenshot = attachesScreenshot && request.heldForApproval;
   const resolvedRules = resolveActionApprovalForTools({
     tools: approvalToolNames.map((toolName) => ({
       name: toolName,
-      aliases: toolName === approvalName && approvalName !== name ? [name] : undefined,
+      aliases: toolName === approvalName ? approvalAliases : undefined,
       connectorKind:
         toolName === approvalName
           ? connectorKind
           : connectorKindFromToolName(toolName, connectorProviders),
       readOnly: declaredReadOnlyFor(toolName),
+      connectionId: approvalScope?.connectionId,
+      connectionRevision: approvalScope?.connectionRevision,
     })),
-    wrapper: batch ? { name, connectorKind } : undefined,
+    wrapper: batch
+      ? {
+          name,
+          connectorKind,
+          aliases: approvalName === name ? undefined : [approvalName],
+          forceAsk: Boolean(approvalScope),
+        }
+      : undefined,
     site: fetchSite,
     rules: await ctx.trust.loadApprovalRules(),
   });
@@ -334,7 +410,6 @@ export async function gateToolCall(
       : ignoresAllowRules && resolvedRules.source === "always_allow"
         ? { ...resolvedRules, source: "default" as const }
         : resolvedRules;
-  const mode = approvalModeFromPreference(await ctx.trust.loadAutoReviewPreference());
   const reviewable = mode === "auto" && !mandatoryInAnyRun;
   const injectedReview = reviewable ? deps.autoReview : undefined;
   const reviewSettings = !reviewable || injectedReview ? null : await ctx.trust.loadApprovalModel();
@@ -372,12 +447,14 @@ export async function gateToolCall(
     ? await userComputerGate(ctx, approvalResolved.decision === "deny", name, args, mode)
     : planActionGate({
         resolved: approvalResolved,
-        mode,
+        // A suggested rule changes what the owner approves, so it waits for them even in Never ask.
+        mode: name === SUGGEST_APPROVAL_RULE && mode === "never" ? "ask" : mode,
         mandatory: mandatoryInAnyRun,
         steerable:
-          guardedInNeverAsk && mode === "never"
-            ? !ctx.source.ownerStartedRun || (await isRunTainted(ctx))
-            : undefined,
+          mode === "never" &&
+          (outsideScreenshot ||
+            ((name === "respond_agent_connection" || name === "place_call") &&
+              (!ctx.source.ownerStartedRun || (await isRunTainted(ctx))))),
         consequential: requiresApprovalByDefault,
         reviewOnly,
         checkerConfigured,
@@ -389,9 +466,27 @@ export async function gateToolCall(
     return {
       result: refusal(
         "approval_denied",
-        `${name} is blocked in this space${blockingRuleSuffix(approvalResolved)}. Don't try it another way; tell the user it's blocked.`,
+        approvalResolved.decision === "deny"
+          ? `${name} is blocked in this space${blockingRuleSuffix(approvalResolved)}. Don't try it another way; tell the user it's blocked.`
+          : approvalResolved.source === "stale_connection"
+            ? "The MCP connection changed and needs fresh approval. This space is set to Never ask."
+            : `${name} needs the owner's approval because it could have been asked for by someone else, and this space never asks. Don't retry; tell the user.`,
       ),
     };
+  }
+  // Refused before its card and before any effect, which a later call would count as approval.
+  // A resumed approval skips this; the call checks again when it runs.
+  if (
+    plan === "ask" &&
+    USER_COMPUTER_TOOLS.has(name) &&
+    nextApprovedTool !== name &&
+    !approvedEffectKey
+  ) {
+    const rejected = await userComputerCallRefusal(ctx, name, args);
+    if (rejected) {
+      await auditToolCall(ctx, name, "denied", { reason: rejected.reason });
+      return { result: refusal(rejected.reason, rejected.message) };
+    }
   }
   // A pay click counts against the user's spending limit, unless it pays with a wallet purchase,
   // which was counted when it was requested. One the limit refuses is refused before the card; the
@@ -415,9 +510,21 @@ export async function gateToolCall(
   // Auto Review passing one URL clears that call only; it does not give the run the whole site.
   let passedByReview = false;
   const needsApprovalEarly = plan === "ask" || plan === "judge";
-  // A resumed approval keeps its key even if "Always allow" changed the policy.
+  // The save validates an allowed edit directly. A call that can produce a card
+  // needs the same validation and its before-values before the effect is stored.
+  if (name === "schedule_update" && needsApprovalEarly && nextApprovedTool !== name) {
+    const refused = await prepareScheduleUpdateApproval(ctx, request);
+    if (refused) return { result: refused };
+    effectRequest = request.effectRequest;
+  }
+  // An approved replay keeps its key if the policy changed. A capture also needs a
+  // stable key when a retry treats the run as tainted and starts requiring approval.
   const usesApprovalKey =
-    nextApprovedTool || name === "request_secret" || needsApprovalEarly || gated;
+    nextApprovedTool ||
+    attachesScreenshot ||
+    name === "request_secret" ||
+    needsApprovalEarly ||
+    gated;
   // Count before choosing a key so an approved replay (occurrence 0 / base
   // key) cannot collide with a later identical-args call in this attempt.
   // request_secret stays single-use: retries must reuse the same card. A code is the exception:
@@ -443,7 +550,7 @@ export async function gateToolCall(
   // Connector read-only hints must not bypass approval, review, or replay decisions.
   // A fetch to a new site is gated like any action, so it needs an effect to approve.
   const applied =
-    READ_ONLY_AGENT_TOOLS.has(name) &&
+    (READ_ONLY_AGENT_TOOLS.has(name) || toolDiscoveryRead) &&
     plan === "allow" &&
     siteGate !== "new" &&
     nextApprovedTool !== name &&
@@ -457,8 +564,41 @@ export async function gateToolCall(
           effectRequest,
           executionId,
           ctx.state.effects.consumedIds,
-          batch && (batch.complete ? batch.actions : []),
+          batch &&
+            (batch.complete
+              ? batch.actions.map((action) =>
+                  approvalScope
+                    ? {
+                        connectionId: approvalScope.connectionId,
+                        path: action,
+                        connectionName: approvalScope.connectionName,
+                        ...(approvalScope.connectionRevision === undefined
+                          ? {}
+                          : {
+                              connectionRevision: approvalScope.connectionRevision,
+                            }),
+                      }
+                    : action,
+                )
+              : []),
         );
+
+  if (
+    approvalScope?.connectionRevision !== undefined &&
+    applied?.duplicate &&
+    (applied.effect.status === "intended" || applied.effect.status === "approved") &&
+    !approvalRoutesMatch(
+      approvalRequestRoute(applied.effect.request, CATALOG_APPROVAL_TOOL),
+      approvalRequestRoute(effectRequest, CATALOG_APPROVAL_TOOL),
+    )
+  ) {
+    return {
+      result: refusal(
+        "connector_connection_changed",
+        "The MCP connection changed before the call could run.",
+      ),
+    };
+  }
 
   // Refuse a repeat of a tool the user denied earlier in this run. Refusals carry a result,
   // so only real denies match. A stored row is checked only while it still waits for an
@@ -495,20 +635,34 @@ export async function gateToolCall(
     repeatsDeniedAction({ toolName: replayEffectToolName, args, denied: deniedEarlier })
   ) {
     await deps.prisma.externalEffect.updateMany({
-      where: { id: applied.effect.id, status: "intended" },
+      where: { id: applied.effect.id, status: approvalEffectStatusSources("denied") },
       data: { status: "denied", result: { refused: "repeat" } },
     });
     return { result: refusal("action_denied_repeat", DENIED_ACTION_ERROR) };
   }
 
+  // The effect pins the prompt used for the preview. Auto Review and the eventual write must
+  // use that same prompt, even when an earlier attempt already recorded a verdict.
+  const routineBaseline =
+    name === "schedule_update" && textEditsGiven(args.promptEdits) && needsApprovalEarly && applied
+      ? readJsonColumn(
+          RoutineEditRequestSchema,
+          applied.effect.request,
+          { table: "ExternalEffect", column: "request", id: applied.effect.id },
+          "reject",
+        ).expected
+      : undefined;
   const runAutoReview = async () => {
     const judged = await reviewToolCall(ctx, {
       name,
       args,
+      routinePrompt: routineBaseline?.prompt,
       connectorKind,
-      newSite: siteGate === "new",
+      newSiteUrl: siteGate === "new" ? fetchUrl : newPageUrl,
       savedContextWrite: savedContextWriteReviewed,
-      fetchUrl,
+      ownComputerAction: ownComputerActionReviewed && !newPageUrl,
+      // Only a page the gate knows this call types into; one that may have changed shows none.
+      pageUrl: name === "browser_act" ? pageUrl : undefined,
       matchingRules: approvalResolved.matchingRules,
       gated,
       applied,
@@ -549,7 +703,7 @@ export async function gateToolCall(
   const needsApproval = gateDecision === "ask";
   const call = createToolCall(ctx, {
     name,
-    args,
+    args: routineBaseline && !needsApproval ? { ...args, expected: routineBaseline } : args,
     executionId,
     observer,
     connectorCall,
@@ -563,7 +717,8 @@ export async function gateToolCall(
     reviewReason,
     summary: request.fleetSummary,
     batch: connectorTool?.batch,
-    onceOnly: asksEveryTime,
+    // A standing rule from this card would allow attachments without changing screen permissions.
+    onceOnly: asksEveryTime || explicitApproval || attachesScreenshot,
     outgoingDraft: connectorTool?.outgoingDraft,
     allowOutgoingDraft:
       Boolean(connectorTool?.outgoingDraft || connectorTool?.batch?.outgoingDrafts) &&
@@ -639,48 +794,33 @@ export async function gateToolCall(
     }
   } else if (needsApproval && applied) {
     return { result: await requestApproval(ctx, call, card) };
-  } else if (call.bypassApproval && applied) {
+  } else if ((call.bypassApproval || attachesScreenshot) && applied) {
     const early = await call.claimOrReturn("intended");
     if (early !== undefined) return { result: early, replayed: true };
   }
+  // A desktop action or a command can change the page the page browser last reported.
+  if (name === "open_path" || name === "launch_app" || name === "computer_act" || name === "shell")
+    ctx.state.pageUrlUncertain = true;
   // Past the gate: this destination is now one the run was given. A search result's exact
   // URL trusts only that URL, never the rest of its site, and a URL Auto Review passed (judged on
   // what that URL carries) trusts nothing beyond itself: the site's next URL is judged again.
   if (fetchSite && siteGate === "new" && !passedByReview)
     (await ctx.trust.loadTrustedSites()).add(fetchSite);
-  if (viaConnector) {
+  if (viaConnector && !toolDiscoveryRead) {
     const trusted = await ctx.trust.loadTrustedConnectors();
     for (const trust of connectorTrusts) trusted.add(trust);
   }
   return { call };
 }
 
-/** A bot's consequential tool call, recorded in its organization's audit log. */
-export async function auditToolCall(
-  ctx: RunContext,
-  tool: string,
-  outcome: "success" | "failure" | "denied",
-  metadata: AuditEventInput["metadata"],
-  recorded: Pick<AuditEventInput, "action" | "actor"> = {
-    action: "tool.call",
-    actor: { type: "bot", id: ctx.bot.id, label: ctx.bot.name },
-  },
-): Promise<void> {
-  await recordAuditEvent({
-    ...recorded,
-    spaceId: ctx.run.spaceId,
-    target: { type: "tool", id: tool, label: humanizeToolName(tool) },
-    outcome,
-    runId: ctx.runId,
-    threadId: ctx.thread.id,
-    metadata,
-  });
-}
-
 function blockingRuleSuffix(resolved: ReturnType<typeof resolveActionApprovalForTools>): string {
   const labels = decisiveActionApprovalRules(resolved).map((rule) => {
     const value = rule.matchValue.trim().replace(/\s+/g, " ");
-    return JSON.stringify(rule.matchKind === "site" ? value : humanizeToolName(value));
+    return JSON.stringify(
+      approvalRuleLabel(
+        rule.matchKind === "connection_tool" ? rule : { ...rule, matchValue: value },
+      ),
+    );
   });
   if (labels.length === 0) return "";
   return ` by the saved ${labels.length === 1 ? "rule" : "rules"} ${labels.join(", ")}`;
@@ -695,10 +835,10 @@ function createToolCall(
   const call: ToolCall = {
     ...fields,
     claimedEffect: false,
-    persistEffectResult: (result) =>
+    persistEffectResult: (result, tx) =>
       applied
         ? completeEffect(
-            deps,
+            tx ?? deps.prisma,
             applied.effect.id,
             call.claimedEffect ? "executing" : "intended",
             result,
@@ -737,9 +877,14 @@ async function settleToolUncertainty(
     const recovered = await callMediaTool(ctx, call, true);
     if (
       recovered !== undefined &&
-      (await completeEffect(ctx.deps, effectId, "executing", recovered))
+      (await completeEffect(ctx.deps.prisma, effectId, "executing", recovered))
     )
       return recovered;
+  }
+  if (call.name === PHONE_APP_USAGE_TOOL) {
+    // The phone's answer or the expiry settles the effect; a restarted run waits for it.
+    const recovered = await resumeDeviceInvocation(ctx.deps, effectId, ctx.context.signal);
+    if (recovered !== undefined) return recovered;
   }
   if (call.name === "service_call") {
     const recovered = await callPaidService(ctx, call).catch(() => undefined);
@@ -747,7 +892,7 @@ async function settleToolUncertainty(
     if (
       recovered &&
       "cost_usd" in recovered &&
-      (await completeEffect(ctx.deps, effectId, "executing", recovered))
+      (await completeEffect(ctx.deps.prisma, effectId, "executing", recovered))
     )
       return recovered;
   }
@@ -771,6 +916,10 @@ async function showApprovalCard(ctx: RunContext, call: ToolCall, card: ApprovalC
   if (!(await renewRunLease(deps, runId, ctx.workerId, ctx.fence))) {
     // Another worker owns the run now; exit without leaving a local pause card.
     return pauseForApproval(ctx);
+  }
+  if (ctx.replyMode === "chat") {
+    // Keep narration above the card so it reads as context for the approval.
+    await publishNarrationBeforeAsk(ctx);
   }
   await ctx.computer.checkpoint.flush();
   await persistTurnCheckpoint(ctx, executionId);
@@ -819,177 +968,4 @@ async function showApprovalCard(ctx: RunContext, call: ToolCall, card: ApprovalC
     threadId: thread.id,
   });
   return pauseForApproval(ctx);
-}
-
-/**
- * Run the configured reviewer (and its backups) on a call and store its verdict on the
- * effect. Returns nothing when there is no reviewer or the run was cancelled.
- */
-async function reviewToolCall(
-  ctx: RunContext,
-  review: ToolReview,
-): Promise<{ reason: string | undefined; decision: "ask" | "allow" } | undefined> {
-  const { deps, run, runId, bot, thread, context } = ctx;
-  const { name, args, connectorKind, fetchUrl, gated, applied } = review;
-  const { injectedReview, checker, reviewSettings, memberChecker } = review;
-  if (!injectedReview && !checker && !reviewSettings?.backups.length) return;
-  try {
-    const delegated =
-      run.trigger === BACKGROUND_HELPER_TRIGGER || run.trigger === HELPER_RESULT_TRIGGER;
-    // A follow-up's task is a fixed "continue" prompt; the owner's latest words are its message.
-    const continuation = run.trigger === "follow_up" || run.trigger === "messaging";
-    const userTask = delegated
-      ? await ctx.trust.loadOwnerWords()
-      : (continuation && (await ctx.trust.loadOwnerWords()).trim()) || ctx.task.prompt;
-    // Older helpers and deleted origins cannot establish authorization from their brief.
-    if (delegated && !userTask.trim()) return { decision: "ask", reason: undefined };
-    const botDescription = redactSecrets(`${bot.name}\n${bot.description}`, ctx.secrets);
-    // A webhook run's task prompt carries the delivery, which someone else wrote, so the checker
-    // gets only the owner's routine. With no routine to judge against, a person decides.
-    const outsideRun = run.trigger === "webhook";
-    const ownerWords = outsideRun ? await ctx.trust.loadOwnerWords() : "";
-    if (outsideRun && !ownerWords.trim()) return { reason: undefined, decision: "ask" };
-    // A new site, or a memory or skill save after outside content, is judged on the owner's own words only:
-    // the task prompt of a webhook or bot-started run carries text someone else wrote.
-    const ownerWordsOnly = (review.newSite && fetchUrl) || review.savedContextWrite;
-    const reviewArgs =
-      review.newSite && fetchUrl
-        ? { url: redactSecrets(fetchUrl, ctx.secrets) }
-        : redactToolArgsForReview(args, ctx.secrets);
-    const ownerMessages = reviewOwnerMessages(
-      // Extra context only: a failed lookup drops it and never fails the review.
-      (
-        (await bestEffort("auto_review.owner_messages", ctx.trust.loadEarlierOwnerMessages())) ?? []
-      ).map((text) => redactSecrets(text, ctx.secrets)),
-    );
-    const reviewRequest: AutoReviewRequest = {
-      toolName: name,
-      connectorKind,
-      args: reviewArgs,
-      userTask: redactSecrets(
-        outsideRun ? ownerWords : ownerWordsOnly ? await ctx.trust.loadOwnerWords() : userTask,
-        ctx.secrets,
-      ),
-      botDescription,
-      matchingRules: review.matchingRules,
-      ...(review.newSite && fetchUrl ? { newSite: true } : {}),
-      ...(review.savedContextWrite ? { savedContextWrite: true } : {}),
-      ...(ownerMessages.length ? { ownerMessages } : {}),
-    };
-    const reviewContext: AdapterContext = {
-      operationId: `auto-review:${runId}`,
-      traceId: `auto-review:${runId}`,
-      spaceId: run.spaceId,
-      userId: run.userId,
-      botId: bot.id,
-      runId,
-      signal: context.signal,
-    };
-    const checkerProvider = (candidate: AutoReviewCandidate) =>
-      autoReviewCheckerProvider(
-        deps,
-        {
-          runId,
-          spaceId: run.spaceId,
-          userId: run.userId,
-          botId: bot.id,
-          threadId: thread.id,
-        },
-        {
-          injectedReview,
-          memberChecker: candidate.role !== "default",
-          registerSecrets: (values) => ctx.secrets.push(...values),
-        },
-        candidate,
-      );
-    // The fallback is extra: failing to look it up must not keep the chosen checkers from running.
-    const included = injectedReview
-      ? null
-      : await bestEffort("auto_review.included_checker", includedAutoReviewChecker(deps));
-    const includedIsPrimary =
-      included &&
-      checker &&
-      !memberChecker &&
-      checker.provider === included.provider &&
-      checker.model === included.model &&
-      !checker.credentialId &&
-      !checker.creditOfferingId;
-    const judge = await reviewWithBackups(
-      [
-        ...(checker
-          ? [{ ...checker, role: memberChecker ? ("member" as const) : ("default" as const) }]
-          : injectedReview
-            ? [{ provider: "injected", model: "injected", role: "default" as const }]
-            : []),
-        ...(reviewSettings?.backups.map((choice) => ({
-          provider: choice.provider,
-          model: choice.modelId,
-          thinkingLevel: choice.thinkingLevel,
-          credentialId: choice.credentialId,
-          creditOfferingId: choice.creditOfferingId,
-          role: "backup" as const,
-        })) ?? []),
-        // A member's unusable choice falls back to the deployment's included reviewer.
-        ...(included && !includedIsPrimary ? [{ ...included, role: "default" as const }] : []),
-      ],
-      async (checker) => {
-        const provider = await checkerProvider(checker);
-        return provider.review(reviewRequest, reviewContext);
-      },
-      context.signal,
-    );
-    if (context.signal.aborted) return;
-    const verdict = {
-      reason: judge.reason,
-      decision: applyJudgeDecision({ decision: judge.decision, consequential: gated }),
-    };
-    if (applied) {
-      await deps.prisma.externalEffect.update({
-        where: { id: applied.effect.id },
-        data: {
-          reviewDecision: judge.decision,
-          reviewReason: judge.reason,
-          reviewModel: judge.model,
-        },
-      });
-    }
-    await auditAutoReview(ctx, name, applied, judge.decision, judge.model);
-    return verdict;
-  } catch {
-    // Cancellation must not write a review the next attempt would reuse.
-    if (context.signal.aborted) return;
-    // Auth/refresh failures must fail closed like a checker error, not fail the run.
-    const reviewReason = "Checker could not authenticate.";
-    const verdict = {
-      reason: reviewReason,
-      decision: applyJudgeDecision({ decision: "error", consequential: gated }),
-    };
-    const reviewModel = checker
-      ? `${checker.provider}/${checker.model}`
-      : (injectedReview?.describe().id ?? "auto-review");
-    if (applied) {
-      await deps.prisma.externalEffect.update({
-        where: { id: applied.effect.id },
-        data: { reviewDecision: "error", reviewReason, reviewModel },
-      });
-    }
-    await auditAutoReview(ctx, name, applied, "error", reviewModel);
-    return verdict;
-  }
-}
-
-function auditAutoReview(
-  ctx: RunContext,
-  tool: string,
-  applied: AppliedEffect | undefined,
-  decision: string,
-  model: string | undefined,
-): Promise<void> {
-  return auditToolCall(
-    ctx,
-    tool,
-    decision === "error" ? "failure" : "success",
-    { effectId: applied?.effect.id, decision },
-    { action: "approval.auto_reviewed", actor: { type: "system", label: model } },
-  );
 }

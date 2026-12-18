@@ -7,7 +7,7 @@ import {
   cloudAgentForActor,
   executeCloudAgentTool,
 } from "../../../cloud-agents/cloud-agent-service.js";
-import type { McpOAuthBroker } from "../../../mcp/mcp-oauth.js";
+import type { McpOAuthBroker } from "../../../mcp/oauth/mcp-oauth.js";
 import { T3CodeConnections } from "./t3code-connections.js";
 import { T3_TOKEN, T3McpEmulator } from "./t3code-mcp-emulator.test-support.js";
 
@@ -59,6 +59,7 @@ function fakes(rows: Row[], unreadable: string[] = []) {
     (!("secretId" in where) || row.secretId !== null) &&
     (!("id" in where) || row.id === where.id);
   const prisma = {
+    spacePolicy: { findUnique: async () => null },
     mcpServer: {
       findMany: async ({ where }: { where: Record<string, unknown> }) =>
         rows.filter((row) => matches(row, where)),

@@ -1,9 +1,9 @@
 import { MEMORY_INDEX_PATH } from "../bots/bot-memory.js";
 
 export const MEMORY_NOTE_MAX_BYTES = 256 * 1024;
-export const MEMORY_PATH_MAX_LENGTH = 200;
+const MEMORY_PATH_MAX_LENGTH = 200;
 
-export type MemoryPathProblem = "empty" | "too-long" | "not-markdown" | "unsafe" | "reserved";
+type MemoryPathProblem = "empty" | "too-long" | "not-markdown" | "unsafe" | "reserved";
 
 /** A note path is relative, uses forward slashes and ends in .md, so a vault maps onto it as is. */
 export function normalizeMemoryPath(

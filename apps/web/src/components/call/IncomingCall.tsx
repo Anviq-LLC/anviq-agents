@@ -1,11 +1,15 @@
 import { useTimeout } from "@anviq/chat-ui/hooks";
 import type { Bot } from "@anviq/contracts";
 import { nextIncomingCall, respondToIncomingCall } from "@anviq/core";
+import { bestEffort } from "@anviq/logging/best-effort";
 import { BotAvatar, Button, defaultBotAvatarValue } from "@anviq/ui-web";
 import { useLingui } from "@lingui/react/macro";
 import { Phone, PhoneOff } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { beginCallAnswer } from "../../lib/calls/call-activity";
+import { callAutoLanguage } from "../../lib/calls/call-language-preference";
 import {
+  getSnapshot,
   isLeavingSession,
   prepareCallAudio,
   startCall,
@@ -62,11 +66,17 @@ function startRingtone(): () => void {
  */
 export function IncomingCall({
   bots,
+  ready,
+  deviceVoice,
   transcribe,
   live,
   onAnswered,
 }: {
-  bots: readonly Pick<Bot, "id" | "name" | "color" | "avatarSet" | "incomingCall">[];
+  bots: readonly (Pick<Bot, "id" | "name" | "color" | "avatarSet" | "incomingCall"> & {
+    threadId?: string;
+  })[];
+  ready: boolean;
+  deviceVoice?: SpeechSynthesisVoice;
   transcribe?: boolean;
   live?: boolean;
   onAnswered: (botId: string) => void;
@@ -159,33 +169,37 @@ export function IncomingCall({
   };
 
   const answer = async () => {
-    if (isLeavingSession()) return;
+    if (!ready || isLeavingSession()) return;
     prepareCallAudio();
     setBusy(true);
     setError(null);
     const target = { botId: bot.id, callId: call.callId };
     const context = { spaceId: selectedSpaceId() };
+    const finishAnswer = beginCallAnswer();
     try {
       const answered = await respondToIncomingCall(call, () =>
         rpc.threads.answerCall(target, { context }),
       );
       // The page reloads for another session: a hang-up now would carry that session's cookie.
       if (isLeavingSession()) return;
-      if (!mounted.current) {
-        // Nobody is left to talk to: hang up the call the server now holds as answered.
-        void rpc.threads.endCall(target, { context }).catch(() => undefined);
+      if (mounted.current) setHandled((current) => new Set(current).add(call.callId));
+      if (getSnapshot() || !mounted.current || selectedSpaceId() !== context.spaceId) {
+        // Another call or view took over. Close the accepted call without replacing it.
+        void bestEffort("close superseded incoming call", rpc.threads.endCall(target, { context }));
         return;
       }
-      setHandled((current) => new Set(current).add(call.callId));
       startCall({
         botId: bot.id,
         botName: bot.name,
         botColor: bot.color,
         botAvatarSet: bot.avatarSet,
+        deviceVoice,
         transcribe,
         live,
         spaceId: selectedSpaceId(),
+        autoLanguage: callAutoLanguage.get(),
         answered: { callId: call.callId, opening: answered.opening },
+        threadId: bot.threadId,
       });
       onAnswered(bot.id);
     } catch (cause) {
@@ -194,6 +208,7 @@ export function IncomingCall({
       }
       setError(errorText(cause, t`This call is no longer ringing.`));
     } finally {
+      finishAnswer();
       setBusy(false);
     }
   };
@@ -231,6 +246,12 @@ export function IncomingCall({
       >
         {call.reason}
       </p>
+      {!ready ? (
+        <p
+          role="status"
+          className="text-body text-muted-foreground"
+        >{t`Voice chat isn’t ready on this device.`}</p>
+      ) : null}
       {error ? (
         <p role="alert" className="mb-4 text-center text-body text-destructive md:mb-0">
           {error}
@@ -247,7 +268,7 @@ export function IncomingCall({
           {t`Decline`}
         </Button>
         <Button
-          disabled={busy}
+          disabled={busy || !ready}
           className="h-14 bg-success text-body text-background hover:bg-success/90 md:h-11"
           onClick={() => void answer()}
         >

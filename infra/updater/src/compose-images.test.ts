@@ -62,6 +62,8 @@ describe("the images compose file", () => {
       "migrate",
       "postgres",
       "supervisor",
+      "tailscale",
+      "tailscale-ingress",
       "updater",
       "web",
       "worker",
@@ -120,7 +122,14 @@ describe("the images compose file", () => {
     expect(updater?.volumes).toContain(
       `${interpolated("ANVIQ_DEPLOY_DIR", "/srv/anviq")}:${interpolated("ANVIQ_DEPLOY_DIR", "/srv/anviq")}`,
     );
-    expect(compose.services.api?.environment?.ANVIQ_UPDATER_TOKEN).toBeUndefined();
+    expect(compose.services.api?.networks).toContain("control");
+    expect(compose.services.api?.environment?.ANVIQ_UPDATER_URL).toBe(
+      interpolated("ANVIQ_UPDATER_URL", "http://updater:7092"),
+    );
+    expect(compose.services.api?.environment?.ANVIQ_UPDATER_TOKEN).toBe(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: this is the literal Compose expression
+      "${ANVIQ_UPDATER_TOKEN:-}",
+    );
     expect(compose.services.worker?.environment?.ANVIQ_UPDATER_TOKEN).toBeUndefined();
   });
 
