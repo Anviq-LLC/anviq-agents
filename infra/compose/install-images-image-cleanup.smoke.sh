@@ -68,7 +68,7 @@ run_install() {
 setup_work "$tmp/ok"
 run_install "$tmp/ok" >/dev/null 2>&1 || fail "install failed"
 pruned="$(sed -n 's/^docker image prune //p' "$tmp/ok/docker.log" | sort | tr '\n' ' ')"
-expected="--force --filter label=org.opencontainers.image.source=https://github.com/leovoss/anviq-agents --force --filter label=org.opencontainers.image.source=https://github.com/example/anviq-fork "
+expected="--force --filter label=org.opencontainers.image.source=https://github.com/example/anviq-fork --force --filter label=org.opencontainers.image.source=https://github.com/leovoss/anviq-agents "
 [[ "$pruned" == "$expected" ]] || fail "pruned [$pruned], expected [$expected]"
 ! grep -q '^docker image rm' "$tmp/ok/docker.log" || fail "images were removed one by one instead of pruned by origin"
 
